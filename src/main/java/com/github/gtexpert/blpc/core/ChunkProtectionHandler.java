@@ -115,9 +115,11 @@ public class ChunkProtectionHandler {
 
         if (party == null) return false;
 
-        Party playerParty = PartyProviderRegistry.get().getEffectiveParty(player.getUniqueID());
+        var provider = PartyProviderRegistry.get();
+        Party playerParty = provider.getEffectiveParty(player.getUniqueID());
         UUID playerPartyId = playerParty != null ? playerParty.getPartyId() : null;
-        TrustLevel effectiveLevel = party.getEffectiveTrustLevel(player.getUniqueID(), playerPartyId);
+        UUID legacyPartyId = playerParty != null ? provider.getLegacyRelationId(playerParty) : null;
+        TrustLevel effectiveLevel = party.getEffectiveTrustLevel(player.getUniqueID(), playerPartyId, legacyPartyId);
         if (effectiveLevel == null) return false; // Enemy: null encodes "no trust"
         return effectiveLevel.isAtLeast(party.getTrustLevel(action));
     }
