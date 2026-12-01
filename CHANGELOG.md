@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * * *
 
+## [0.19.0]
+
+### Added
+
+- **Consistent party disband events for addons**
+    - Disbanding from the party screen, the provider API, the admin command, or BetterQuesting now respects `PartyEvent.Pre.Disbanded`. If an addon cancels it, party membership, claims, and link settings stay intact.
+    - `PartyEvent.Post.Disbanded` fires once after a successful disband. Both events expose the IDs of any additional BLPC party records scheduled for deletion or deleted, respectively, through `getBackingPartyIds()`.
+
+### Changed
+
+- **Stable IDs for linked BetterQuesting parties**
+    - Linked parties now use an ID derived from the BetterQuesting party itself, so ownership changes no longer change the party ID used by BLPC and addons.
+
+### Fixed
+
+- **Disbanded BetterQuesting parties no longer restore old BLPC memberships**
+    - Successfully disbanding a linked party removes its members from their original BLPC party records. Empty parties are deleted, while parties with other members are preserved.
+
+[0.19.0]: https://github.com/gtexpert/BetterLinkPartyClaim/releases/tag/v0.19.0-beta
+
+* * *
+
 ## [0.18.2]
 
 ### Added

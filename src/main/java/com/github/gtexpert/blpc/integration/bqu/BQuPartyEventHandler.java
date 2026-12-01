@@ -45,15 +45,7 @@ public class BQuPartyEventHandler {
             }
             if (!hasLinkedMember) continue;
 
-            UUID partyUuid = null;
-            for (UUID memberId : bqParty.getMembers()) {
-                Party existing = ClientPartyCache.getPartyByPlayer(memberId);
-                if (existing != null) {
-                    partyUuid = existing.getPartyId();
-                    break;
-                }
-            }
-            if (partyUuid == null) partyUuid = Party.uuidFromIntId(entry.getID());
+            UUID partyUuid = Party.uuidFromIntId(entry.getID());
 
             Party party = new Party(partyUuid,
                     bqParty.getProperties().getProperty(NativeProps.NAME),

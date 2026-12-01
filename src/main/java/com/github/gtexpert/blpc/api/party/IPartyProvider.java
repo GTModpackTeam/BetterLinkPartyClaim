@@ -8,6 +8,7 @@ import javax.annotation.Nullable;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.world.World;
 
 /**
  * Service Provider Interface for party management.
@@ -84,7 +85,14 @@ public interface IPartyProvider {
     /** Returns false if the player already has a party. */
     boolean createParty(EntityPlayerMP player, String name);
 
+    /** Returns false on a veto without changing the party. */
+    /** Applies the disband veto before mutation; on success the provider persists and syncs the change. */
     boolean disbandParty(EntityPlayerMP player);
+
+    /** Disbands a party for an already authorized administrative caller. */
+    default boolean disbandByAdmin(Party party, World world) {
+        return false;
+    }
 
     boolean renameParty(EntityPlayerMP player, String newName);
 
