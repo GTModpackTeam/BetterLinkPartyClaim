@@ -1,7 +1,9 @@
 package com.github.gtexpert.blpc.integration.bqu;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -21,6 +23,7 @@ import com.github.gtexpert.blpc.api.party.IPartyProvider;
 import com.github.gtexpert.blpc.api.party.Party;
 import com.github.gtexpert.blpc.api.party.PartyProviderRegistry;
 import com.github.gtexpert.blpc.api.party.PartyRole;
+import com.github.gtexpert.blpc.api.party.RelationType;
 import com.github.gtexpert.blpc.common.ModLog;
 import com.github.gtexpert.blpc.common.chunk.ChunkManagerData;
 import com.github.gtexpert.blpc.common.network.ModNetwork;
@@ -435,40 +438,77 @@ public class BQuPartyProvider implements IPartyProvider {
      */
     private Party buildMergedParty(DBEntry<IParty> entry) {
         IParty bqParty = entry.getValue();
-        PartyManagerData pmData = PartyManagerData.getInstance();
-
         UUID blpcPartyId = Party.uuidFromIntId(entry.getID());
-        Party ownerSelfParty = null;
-        Party fallbackSelfParty = null;
-        for (UUID memberId : bqParty.getMembers()) {
-            Party selfParty = pmData.getPartyByPlayer(memberId);
-            if (selfParty != null) {
-                EnumPartyStatus status = bqParty.getStatus(memberId);
-                if (status == EnumPartyStatus.OWNER) {
-                    ownerSelfParty = selfParty;
-                } else if (fallbackSelfParty == null) {
-                    fallbackSelfParty = selfParty;
-                }
-            }
-        }
-
         String bqName = bqParty.getProperties().getProperty(NativeProps.NAME);
         if (bqName == null) bqName = "Party " + blpcPartyId.toString().substring(0, 8);
         Party party = new Party(blpcPartyId, bqName, 0L);
         for (UUID memberId : bqParty.getMembers()) {
             party.addMember(memberId, mapRole(bqParty.getStatus(memberId)));
         }
-        Party sourceSelfParty = ownerSelfParty != null ? ownerSelfParty : fallbackSelfParty;
+        Party sourceSelfParty = findBackingParty(party, PartyManagerData.getInstance());
         if (sourceSelfParty != null) {
             party.copySettingsFrom(sourceSelfParty);
         }
         return party;
     }
 
+    @Nullable
+    static Party findBackingParty(Party party, PartyManagerData data) {
+        Party stored = data.getParty(party.getPartyId());
+        if (stored != null) return stored;
+        Party first = null;
+        Party owner = null;
+        for (Map.Entry<UUID, PartyRole> member : party.getMembers().entrySet()) {
+            Party backing = data.getPartyByPlayer(member.getKey());
+            if (backing == null) continue;
+            if (first == null) first = backing;
+            if (member.getValue() == PartyRole.OWNER) owner = backing;
+        }
+        return owner != null ? owner : first;
+    }
+
+    @Override
+    @Nullable
+    public Party getSettingsParty(Party party) {
+        return findBackingParty(party, PartyManagerData.getInstance());
+    }
+
+    @Override
+    public UUID getLegacyRelationId(Party party) {
+        Party backing = getSettingsParty(party);
+        return backing == null ? party.getPartyId() : backing.getPartyId();
+    }
+
+    @Override
+    public UUID getLegacyRelationId(UUID partyId) {
+        for (DBEntry<IParty> entry : PartyManager.INSTANCE.getEntries()) {
+            if (partyId.equals(Party.uuidFromIntId(entry.getID())) && isLinked(entry)) {
+                return getLegacyRelationId(buildMergedParty(entry));
+            }
+        }
+        return partyId;
+    }
+
+    static void projectRelations(Party source, Map<UUID, List<UUID>> linkedIds) {
+        Set<UUID> recordedIds = new HashSet<>(source.getAllies());
+        recordedIds.addAll(source.getEnemies());
+        for (UUID legacyId : recordedIds) {
+            List<UUID> ids = linkedIds.get(legacyId);
+            if (ids == null) continue;
+            for (UUID id : ids) {
+                RelationType relation = source.getRelation(id, legacyId);
+                if (relation == RelationType.ALLY) source.addAlly(id);
+                if (relation == RelationType.ENEMY) source.addEnemy(id);
+            }
+        }
+    }
+
     @Override
     public NBTTagCompound serializeForClient() {
         NBTTagList list = new NBTTagList();
         Set<UUID> bquMembers = new HashSet<>();
+        Map<UUID, Party> visibleParties = new LinkedHashMap<>();
+        Map<UUID, List<UUID>> linkedIds = new HashMap<>();
 
         for (DBEntry<IParty> entry : PartyManager.INSTANCE.getEntries()) {
             IParty bqParty = entry.getValue();
@@ -479,8 +519,11 @@ public class BQuPartyProvider implements IPartyProvider {
 
             Party party = buildMergedParty(entry);
             bquMembers.addAll(bqParty.getMembers());
-            party.resolvePlayerNames(PartyManagerData.getInstance()::getParty);
-            list.appendTag(party.toSyncNBT());
+            visibleParties.put(party.getPartyId(), party);
+            UUID legacyId = getLegacyRelationId(party);
+            if (!legacyId.equals(party.getPartyId())) {
+                linkedIds.computeIfAbsent(legacyId, id -> new ArrayList<>()).add(party.getPartyId());
+            }
         }
 
         NBTTagCompound selfData = fallback.serializeForClient();
@@ -491,8 +534,15 @@ public class BQuPartyProvider implements IPartyProvider {
                 if (bquMembers.contains(memberId)) selfParty.removeMember(memberId);
             }
             if (!selfParty.getMemberUUIDs().isEmpty()) {
-                list.appendTag(selfParty.toSyncNBT());
+                visibleParties.put(selfParty.getPartyId(), selfParty);
             }
+        }
+
+        PartyManagerData data = PartyManagerData.getInstance();
+        for (Party visible : visibleParties.values()) {
+            projectRelations(visible, linkedIds);
+            visible.resolvePlayerNames(id -> visibleParties.getOrDefault(id, data.getParty(id)));
+            list.appendTag(visible.toSyncNBT());
         }
 
         NBTTagCompound root = new NBTTagCompound();

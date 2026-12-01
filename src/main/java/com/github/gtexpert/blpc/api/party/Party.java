@@ -209,6 +209,15 @@ public class Party {
         enemies.remove(uuid);
     }
 
+    /** Resolves a relation to a party whose effective ID may differ from its old saved ID. */
+    public RelationType getRelation(UUID partyId, UUID legacyId) {
+        if (isEnemy(partyId)) return RelationType.ENEMY;
+        if (isAlly(partyId)) return RelationType.ALLY;
+        if (isEnemy(legacyId)) return RelationType.ENEMY;
+        if (isAlly(legacyId)) return RelationType.ALLY;
+        return RelationType.NONE;
+    }
+
     public boolean isFreeToJoin() {
         return freeToJoin;
     }

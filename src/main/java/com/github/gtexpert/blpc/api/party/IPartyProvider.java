@@ -54,6 +54,22 @@ public interface IPartyProvider {
         return null;
     }
 
+    /** UUID used by older saves for relations targeting this party. */
+    default UUID getLegacyRelationId(Party party) {
+        return party.getPartyId();
+    }
+
+    /** Resolves the old saved relation ID when the caller only has a target party ID. */
+    default UUID getLegacyRelationId(UUID partyId) {
+        return partyId;
+    }
+
+    /** Backing record for settings changes after the caller checks the effective role. */
+    @Nullable
+    default Party getSettingsParty(Party party) {
+        return party;
+    }
+
     /** Convenience shortcut for {@code getEffectiveParty(uuid).getOwner()}. */
     @Nullable
     default UUID getOwner(UUID playerUUID) {

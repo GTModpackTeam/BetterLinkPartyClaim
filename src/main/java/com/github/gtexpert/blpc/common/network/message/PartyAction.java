@@ -482,19 +482,36 @@ public class PartyAction implements IMessage {
         }
 
         private static boolean updateRelation(ActionContext c, int action) {
-            return onAdminParty(c, party -> {
+            return onAdminParty(c, effective -> {
                 UUID targetPartyId;
                 try {
                     targetPartyId = UUID.fromString(c.stringArg);
                 } catch (IllegalArgumentException e) {
                     return false;
                 }
-                if (targetPartyId.equals(party.getPartyId())) return false;
+                if (targetPartyId.equals(effective.getPartyId())) return false;
+                Party party = c.activeProvider.getSettingsParty(effective);
+                if (party == null) return false;
+                PartyRole storedRole = party.getRole(c.player.getUniqueID());
+                if (storedRole == null || !storedRole.canInvite()) return false;
+                UUID legacyId = c.provider.getLegacyRelationId(targetPartyId);
                 switch (action) {
-                    case PartyAction.ACTION_ADD_ALLY -> party.addAlly(targetPartyId);
-                    case PartyAction.ACTION_REMOVE_ALLY -> party.removeAlly(targetPartyId);
-                    case PartyAction.ACTION_ADD_ENEMY -> party.addEnemy(targetPartyId);
-                    case PartyAction.ACTION_REMOVE_ENEMY -> party.removeEnemy(targetPartyId);
+                    case PartyAction.ACTION_ADD_ALLY -> {
+                        party.removeEnemy(legacyId);
+                        party.addAlly(targetPartyId);
+                    }
+                    case PartyAction.ACTION_REMOVE_ALLY -> {
+                        party.removeAlly(targetPartyId);
+                        party.removeAlly(legacyId);
+                    }
+                    case PartyAction.ACTION_ADD_ENEMY -> {
+                        party.removeAlly(legacyId);
+                        party.addEnemy(targetPartyId);
+                    }
+                    case PartyAction.ACTION_REMOVE_ENEMY -> {
+                        party.removeEnemy(targetPartyId);
+                        party.removeEnemy(legacyId);
+                    }
                 }
                 return true;
             });

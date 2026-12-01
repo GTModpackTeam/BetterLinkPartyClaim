@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Stable IDs for linked BetterQuesting parties**
     - Linked parties now use an ID derived from the BetterQuesting party itself, so ownership changes no longer change the party ID used by BLPC and addons.
+    - Existing ally and enemy settings targeting a linked party by its old BLPC ID still apply.
 
 ### Fixed
 
