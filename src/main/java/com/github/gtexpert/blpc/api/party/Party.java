@@ -167,12 +167,22 @@ public class Party {
      */
     @Nullable
     public TrustLevel getEffectiveTrustLevel(UUID playerUUID, @Nullable UUID playerPartyId) {
+        return getEffectiveTrustLevel(playerUUID, playerPartyId, playerPartyId);
+    }
+
+    /** Resolves trust using the effective party ID and its legacy relation ID. */
+    @Nullable
+    public TrustLevel getEffectiveTrustLevel(UUID playerUUID, @Nullable UUID playerPartyId,
+                                             @Nullable UUID legacyPartyId) {
         PartyRole role = members.get(playerUUID);
         if (role != null) return role.toTrustLevel();
+        if (playerPartyId == null) return TrustLevel.NONE;
 
-        if (playerPartyId != null && enemies.contains(playerPartyId)) return null;
-        if (playerPartyId != null && allies.contains(playerPartyId)) return TrustLevel.ALLY;
-        return TrustLevel.NONE;
+        return switch (getRelation(playerPartyId, legacyPartyId)) {
+            case ENEMY -> null;
+            case ALLY -> TrustLevel.ALLY;
+            default -> TrustLevel.NONE;
+        };
     }
 
     public Set<UUID> getAllies() {
@@ -207,6 +217,16 @@ public class Party {
 
     public void removeEnemy(UUID uuid) {
         enemies.remove(uuid);
+    }
+
+    /** Resolves a relation to a party whose effective ID may differ from its old saved ID. */
+    public RelationType getRelation(UUID partyId, @Nullable UUID legacyId) {
+        if (isEnemy(partyId)) return RelationType.ENEMY;
+        if (isAlly(partyId)) return RelationType.ALLY;
+        if (legacyId == null || partyId.equals(legacyId)) return RelationType.NONE;
+        if (isEnemy(legacyId)) return RelationType.ENEMY;
+        if (isAlly(legacyId)) return RelationType.ALLY;
+        return RelationType.NONE;
     }
 
     public boolean isFreeToJoin() {

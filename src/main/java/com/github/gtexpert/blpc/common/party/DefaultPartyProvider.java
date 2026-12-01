@@ -2,8 +2,12 @@ package com.github.gtexpert.blpc.common.party;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import javax.annotation.Nullable;
@@ -12,14 +16,21 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.text.TextComponentTranslation;
+import net.minecraft.world.World;
+import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.FMLCommonHandler;
+import net.minecraftforge.fml.common.eventhandler.Event;
 
+import com.github.gtexpert.blpc.api.event.PartyEvent;
 import com.github.gtexpert.blpc.api.party.IPartyProvider;
 import com.github.gtexpert.blpc.api.party.Party;
+import com.github.gtexpert.blpc.api.party.PartyProviderRegistry;
 import com.github.gtexpert.blpc.api.party.PartyRole;
+import com.github.gtexpert.blpc.common.BLPCSaveHandler;
 import com.github.gtexpert.blpc.common.chunk.ChunkManagerData;
 import com.github.gtexpert.blpc.common.network.ModNetwork;
 import com.github.gtexpert.blpc.common.network.message.PartySync;
+import com.github.gtexpert.blpc.common.waypoint.WaypointManagerData;
 
 /**
  * Self-managed party provider using {@link PartyManagerData}.
@@ -130,14 +141,83 @@ public class DefaultPartyProvider implements IPartyProvider {
 
     @Override
     public boolean disbandParty(EntityPlayerMP player) {
-        PartyManagerData data = PartyManagerData.getInstance();
         Party party = getEffectiveParty(player.getUniqueID());
-        if (party == null) return false;
-        PartyRole role = party.getRole(player.getUniqueID());
-        if (role == null || !role.canDisband()) return false;
+        if (party == null || (party.getRole(player.getUniqueID()) != PartyRole.OWNER && !player.canUseCommand(2, "")))
+            return false;
+        return disbandParty(party, player.world);
+    }
 
-        data.removeParty(party.getPartyId());
-        ChunkManagerData.getInstance().releaseAllMemberClaims(party.getMemberUUIDs(), player.world);
+    @Override
+    public boolean disbandByAdmin(Party party, World world) {
+        return disbandParty(party, world);
+    }
+
+    private static boolean disbandParty(Party party, World world) {
+        if (PartyManagerData.getInstance().getParty(party.getPartyId()) != party) return false;
+        if (!finishDisband(party, world, DisbandMode.SELF, () -> true)) return false;
+        PartyProviderRegistry.get().syncToAll();
+        return true;
+    }
+
+    public enum DisbandMode {
+        SELF,
+        NATIVE_UNLINKED,
+        NATIVE_LINKED
+    }
+
+    public static boolean finishDisband(Party party, World world, DisbandMode mode, BooleanSupplier removeNative) {
+        return finishDisband(party, world, mode, removeNative, MinecraftForge.EVENT_BUS::post);
+    }
+
+    static boolean finishDisband(Party party, World world, DisbandMode mode, BooleanSupplier removeNative,
+                                 Predicate<Event> postEvent) {
+        UUID id = party.getPartyId();
+        List<UUID> members = new ArrayList<>(party.getMemberUUIDs());
+        PartyManagerData data = PartyManagerData.getInstance();
+        Set<UUID> disbandedMembers = new HashSet<>(members);
+        List<Party> backingParties = new ArrayList<>();
+        List<UUID> backingPartyIds = new ArrayList<>();
+        if (mode == DisbandMode.NATIVE_LINKED) {
+            // Stored BLPC records use different UUIDs from the effective native party.
+            for (Party backing : data.getAllParties()) {
+                if (id.equals(backing.getPartyId()) ||
+                        Collections.disjoint(backing.getMembers().keySet(), disbandedMembers))
+                    continue;
+                backingParties.add(backing);
+                if (disbandedMembers.containsAll(backing.getMembers().keySet())) {
+                    backingPartyIds.add(backing.getPartyId());
+                }
+            }
+        }
+        if (postEvent.test(new PartyEvent.Pre.Disbanded(id, party.getName(), backingPartyIds))) return false;
+        if (!removeNative.getAsBoolean()) return false;
+
+        for (Party backing : backingParties) {
+            UUID backingId = backing.getPartyId();
+            for (UUID member : backing.getMemberUUIDs()) {
+                if (disbandedMembers.contains(member)) data.removeMember(backingId, member);
+            }
+            if (backing.getMembers().isEmpty()) {
+                data.removeParty(backingId);
+                WaypointManagerData.getInstance().removeParty(backingId);
+            } else {
+                members.forEach(backing::removeInvite);
+                if (backing.getOwner() == null) {
+                    UUID successor = backing.getMembers().entrySet().stream()
+                            .filter(entry -> entry.getValue() == PartyRole.ADMIN).map(entry -> entry.getKey())
+                            .findFirst().orElseGet(() -> backing.getMemberUUIDs().get(0));
+                    data.setRole(backingId, successor, PartyRole.OWNER);
+                }
+            }
+        }
+        if (mode != DisbandMode.SELF) {
+            for (UUID member : members) data.setBQuLinked(member, false);
+        }
+        data.removeParty(id);
+        if (mode != DisbandMode.NATIVE_UNLINKED) ChunkManagerData.getInstance().releaseAllMemberClaims(members, world);
+        WaypointManagerData.getInstance().removeParty(id);
+        BLPCSaveHandler.INSTANCE.markDirty();
+        postEvent.test(new PartyEvent.Post.Disbanded(id, party.getName(), members, backingPartyIds));
         return true;
     }
 
@@ -208,6 +288,7 @@ public class DefaultPartyProvider implements IPartyProvider {
             if (!actorRole.canKick(targetRole)) return false;
         }
 
+        if (party.getMemberUUIDs().size() == 1) return disbandParty(party, actor.world);
         data.removeMember(party.getPartyId(), targetId);
         return true;
     }

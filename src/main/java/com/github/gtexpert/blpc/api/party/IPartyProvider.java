@@ -8,6 +8,7 @@ import javax.annotation.Nullable;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.world.World;
 
 /**
  * Service Provider Interface for party management.
@@ -53,6 +54,22 @@ public interface IPartyProvider {
         return null;
     }
 
+    /** UUID used by older saves for relations targeting this party. */
+    default UUID getLegacyRelationId(Party party) {
+        return party.getPartyId();
+    }
+
+    /** Resolves the old saved relation ID when the caller only has a target party ID. */
+    default UUID getLegacyRelationId(UUID partyId) {
+        return partyId;
+    }
+
+    /** Backing record for settings changes after the caller checks the effective role. */
+    @Nullable
+    default Party getSettingsParty(Party party) {
+        return party;
+    }
+
     /** Convenience shortcut for {@code getEffectiveParty(uuid).getOwner()}. */
     @Nullable
     default UUID getOwner(UUID playerUUID) {
@@ -84,7 +101,14 @@ public interface IPartyProvider {
     /** Returns false if the player already has a party. */
     boolean createParty(EntityPlayerMP player, String name);
 
+    /** Returns false on a veto without changing the party. */
+    /** Applies the disband veto before mutation; on success the provider persists and syncs the change. */
     boolean disbandParty(EntityPlayerMP player);
+
+    /** Disbands a party for an already authorized administrative caller. */
+    default boolean disbandByAdmin(Party party, World world) {
+        return false;
+    }
 
     boolean renameParty(EntityPlayerMP player, String newName);
 

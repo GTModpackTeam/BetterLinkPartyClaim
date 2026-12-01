@@ -1,5 +1,6 @@
 package com.github.gtexpert.blpc.api.event;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
@@ -106,8 +107,20 @@ public abstract class PartyEvent extends Event {
         @Cancelable
         public static class Disbanded extends Pre {
 
+            private final List<UUID> backingPartyIds;
+
             public Disbanded(UUID partyId, String partyName) {
+                this(partyId, partyName, Collections.emptyList());
+            }
+
+            public Disbanded(UUID partyId, String partyName, List<UUID> backingPartyIds) {
                 super(partyId, partyName);
+                this.backingPartyIds = Collections.unmodifiableList(new ArrayList<>(backingPartyIds));
+            }
+
+            /** Additional BLPC records that would be deleted by this linked-party disband. */
+            public List<UUID> getBackingPartyIds() {
+                return backingPartyIds;
             }
         }
     }
@@ -141,10 +154,21 @@ public abstract class PartyEvent extends Event {
         public static class Disbanded extends Post {
 
             private final List<UUID> memberUUIDs;
+            private final List<UUID> backingPartyIds;
 
             public Disbanded(UUID partyId, String partyName, List<UUID> memberUUIDs) {
+                this(partyId, partyName, memberUUIDs, Collections.emptyList());
+            }
+
+            public Disbanded(UUID partyId, String partyName, List<UUID> memberUUIDs, List<UUID> backingPartyIds) {
                 super(partyId, partyName);
                 this.memberUUIDs = Collections.unmodifiableList(memberUUIDs);
+                this.backingPartyIds = Collections.unmodifiableList(new ArrayList<>(backingPartyIds));
+            }
+
+            /** Additional BLPC records deleted by this linked-party disband. */
+            public List<UUID> getBackingPartyIds() {
+                return backingPartyIds;
             }
 
             /** UUIDs of all members who were in the party at the time of disbanding. */

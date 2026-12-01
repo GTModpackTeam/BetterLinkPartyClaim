@@ -15,11 +15,9 @@ import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 import com.github.gtexpert.blpc.api.event.PartyEvent;
 import com.github.gtexpert.blpc.api.party.*;
 import com.github.gtexpert.blpc.common.BLPCSaveHandler;
-import com.github.gtexpert.blpc.common.chunk.ChunkManagerData;
 import com.github.gtexpert.blpc.common.network.ModNetwork;
 import com.github.gtexpert.blpc.common.party.DefaultPartyProvider;
 import com.github.gtexpert.blpc.common.party.PartyManagerData;
-import com.github.gtexpert.blpc.common.waypoint.WaypointManagerData;
 
 import io.netty.buffer.ByteBuf;
 
@@ -235,8 +233,10 @@ public class PartyAction implements IMessage {
             };
 
             if (success) {
-                c.provider.syncToAll();
-                BLPCSaveHandler.INSTANCE.markDirty();
+                if (msg.getAction() != PartyAction.ACTION_DISBAND) {
+                    c.provider.syncToAll();
+                    BLPCSaveHandler.INSTANCE.markDirty();
+                }
                 for (Runnable notification : c.pendingNotifications) {
                     notification.run();
                 }
@@ -271,25 +271,10 @@ public class PartyAction implements IMessage {
 
         private static boolean disbandParty(ActionContext c) {
             UUID playerId = c.player.getUniqueID();
-            PartyManagerData pm = PartyManagerData.getInstance();
-            Party party = c.provider.getEffectiveParty(playerId);
+            Party party = c.activeProvider.getEffectiveParty(playerId);
             if (party == null) return false;
-
-            PartyRole role = party.getRole(playerId);
-            if (role != PartyRole.OWNER && !c.player.canUseCommand(2, "")) return false;
-
-            UUID partyId = party.getPartyId();
-            String partyName = party.getName();
-            if (MinecraftForge.EVENT_BUS.post(new PartyEvent.Pre.Disbanded(partyId, partyName))) return false;
-
             List<UUID> members = new ArrayList<>(party.getMemberUUIDs());
-            pm.removeParty(partyId);
-            ChunkManagerData.getInstance().releaseAllMemberClaims(members, c.player.world);
-            WaypointManagerData.getInstance().removeParty(partyId);
-            for (UUID memberId : members) {
-                pm.setBQuLinked(memberId, false);
-            }
-            MinecraftForge.EVENT_BUS.post(new PartyEvent.Post.Disbanded(partyId, partyName, members));
+            if (!c.activeProvider.disbandParty(c.player)) return false;
             MinecraftServer srv = c.player.getServer();
             // The party record is already gone — broadcast against the pre-disband member
             // snapshot, not a fresh provider lookup.
@@ -497,19 +482,36 @@ public class PartyAction implements IMessage {
         }
 
         private static boolean updateRelation(ActionContext c, int action) {
-            return onAdminParty(c, party -> {
+            return onAdminParty(c, effective -> {
                 UUID targetPartyId;
                 try {
                     targetPartyId = UUID.fromString(c.stringArg);
                 } catch (IllegalArgumentException e) {
                     return false;
                 }
-                if (targetPartyId.equals(party.getPartyId())) return false;
+                if (targetPartyId.equals(effective.getPartyId())) return false;
+                Party party = c.activeProvider.getSettingsParty(effective);
+                if (party == null) return false;
+                PartyRole storedRole = party.getRole(c.player.getUniqueID());
+                if (storedRole == null || !storedRole.canInvite()) return false;
+                UUID legacyId = c.provider.getLegacyRelationId(targetPartyId);
                 switch (action) {
-                    case PartyAction.ACTION_ADD_ALLY -> party.addAlly(targetPartyId);
-                    case PartyAction.ACTION_REMOVE_ALLY -> party.removeAlly(targetPartyId);
-                    case PartyAction.ACTION_ADD_ENEMY -> party.addEnemy(targetPartyId);
-                    case PartyAction.ACTION_REMOVE_ENEMY -> party.removeEnemy(targetPartyId);
+                    case PartyAction.ACTION_ADD_ALLY -> {
+                        party.removeEnemy(legacyId);
+                        party.addAlly(targetPartyId);
+                    }
+                    case PartyAction.ACTION_REMOVE_ALLY -> {
+                        party.removeAlly(targetPartyId);
+                        party.removeAlly(legacyId);
+                    }
+                    case PartyAction.ACTION_ADD_ENEMY -> {
+                        party.removeAlly(legacyId);
+                        party.addEnemy(targetPartyId);
+                    }
+                    case PartyAction.ACTION_REMOVE_ENEMY -> {
+                        party.removeEnemy(targetPartyId);
+                        party.removeEnemy(legacyId);
+                    }
                 }
                 return true;
             });

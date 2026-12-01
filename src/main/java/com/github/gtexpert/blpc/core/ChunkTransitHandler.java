@@ -140,10 +140,7 @@ public class ChunkTransitHandler {
         Party playerParty = activeProvider.getEffectiveParty(playerId);
         if (playerParty == null) return RelationType.NONE;
 
-        UUID playerPartyId = playerParty.getPartyId();
-        if (claimParty.isAlly(playerPartyId)) return RelationType.ALLY;
-        if (claimParty.isEnemy(playerPartyId)) return RelationType.ENEMY;
-        return RelationType.NONE;
+        return claimParty.getRelation(playerParty.getPartyId(), activeProvider.getLegacyRelationId(playerParty));
     }
 
     private static void sendNotifications(Party claimParty, EntityPlayerMP transitPlayer,

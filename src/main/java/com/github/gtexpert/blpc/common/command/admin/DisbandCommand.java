@@ -16,12 +16,9 @@ import org.jetbrains.annotations.Nullable;
 
 import com.github.gtexpert.blpc.api.party.Party;
 import com.github.gtexpert.blpc.api.party.PartyProviderRegistry;
-import com.github.gtexpert.blpc.common.BLPCSaveHandler;
-import com.github.gtexpert.blpc.common.chunk.ChunkManagerData;
 import com.github.gtexpert.blpc.common.command.BLPCCommandHelper;
 import com.github.gtexpert.blpc.common.network.ModNetwork;
 import com.github.gtexpert.blpc.common.network.message.ClientNotify;
-import com.github.gtexpert.blpc.common.party.PartyManagerData;
 
 public class DisbandCommand extends AdminSubCommand {
 
@@ -46,15 +43,9 @@ public class DisbandCommand extends AdminSubCommand {
         String partyName = party.getName();
         List<UUID> members = new ArrayList<>(party.getMemberUUIDs());
 
-        PartyManagerData pm = PartyManagerData.getInstance();
-        pm.removeParty(party.getPartyId());
-        ChunkManagerData.getInstance().releaseAllMemberClaims(members, sender.getEntityWorld());
-        for (UUID memberId : members) {
-            pm.setBQuLinked(memberId, false);
+        if (!PartyProviderRegistry.get().disbandByAdmin(party, sender.getEntityWorld())) {
+            throw new CommandException("command.blpc.disband.denied", partyName);
         }
-        PartyProviderRegistry.get().syncToAll();
-        BLPCSaveHandler.INSTANCE.markDirty();
-
         ModNetwork.broadcastToMembers(members, null, server,
                 ClientNotify.partyEvent(ClientNotify.EVENT_DISBANDED, "", ""));
         sender.sendMessage(new TextComponentTranslation("command.blpc.disband.success", partyName));
