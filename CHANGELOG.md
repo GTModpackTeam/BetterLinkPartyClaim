@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * * *
 
+## [0.20.0]
+
+### Added
+
+- **Public claim query API for addons**
+    - `ClaimQueryUtil.isClaimed(chunkX, chunkZ, dimension)` lets addons check whether a chunk is claimed in a given dimension on the logical server without referencing BLPC's internal claim storage.
+
+[0.20.0]: https://github.com/gtexpert/BetterLinkPartyClaim/releases/tag/v0.20.0-beta
+
+* * *
+
 ## [0.19.0]
 
 ### Added

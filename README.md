@@ -64,7 +64,7 @@ See [CurseForge](https://www.curseforge.com/minecraft/mc-mods/better-link-party-
 ## For Developers
 
 BLPC exposes an addon-facing API — custom party backends, party/claim lifecycle events,
-Addons-menu settings panels, and more. See [`DEVELOPER.md`](DEVELOPER.md).
+claim queries, Addons-menu settings panels, and more. See [`DEVELOPER.md`](DEVELOPER.md).
 
 ## Credits
 

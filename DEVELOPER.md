@@ -8,6 +8,7 @@ shows current coverage:
 |--------------------------------|--------------------------------|-----------|
 | Custom party backend           | `api.party`                     | Available |
 | Query party data                | `api.util` (`PartyQueryUtil`)   | Available |
+| Query claimed chunks            | `api.util` (`ClaimQueryUtil`)   | Available |
 | Party lifecycle events          | `api.event` (`PartyEvent`)      | Available |
 | Claim lifecycle events          | `api.event` (`ChunkModifiedEvent`) | Available |
 | Addons hub settings panel       | `api.integration` (`AddonRegistry`) | Available |
@@ -190,6 +191,19 @@ straight to JourneyMap's own Addon Options screen.
 The shared registry that backs `AddonsPanel`. New integrations should use
 `AddonRegistry` instead — `IntegrationPanelRegistry` is kept for backward compatibility
 with existing built-in integrations (BQu, JourneyMap).
+
+---
+
+## Claim Query API
+
+Addons can check BLPC's server-side claim storage without referencing internal packages:
+
+- **`ClaimQueryUtil.isClaimed(chunkX, chunkZ, dimension)`** — returns `true` when the chunk
+  at chunk coordinates `(chunkX, chunkZ)` (block coordinates `>> 4`) in the given dimension
+  is claimed by any player or party.
+
+Claim data is authoritative on the logical server; call this API from server-side code only.
+The client-side claim cache is not exposed through this API.
 
 ---
 
