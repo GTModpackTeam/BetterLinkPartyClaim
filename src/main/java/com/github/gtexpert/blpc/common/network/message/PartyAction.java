@@ -321,7 +321,7 @@ public class PartyAction implements IMessage {
             } catch (IllegalArgumentException ignored) {
                 return false;
             }
-            Party targetParty = PartyManagerData.getInstance().getParty(partyId);
+            Party targetParty = c.provider.findById(partyId);
             if (targetParty == null) {
                 // Party was disbanded after the invite was sent.
                 notifyPlayer(c.player, ClientNotify.EVENT_JOIN_FAILED, "", "");
@@ -331,13 +331,13 @@ public class PartyAction implements IMessage {
                 notifyPlayer(c.player, ClientNotify.EVENT_PARTY_FULL, "", "");
                 return false;
             }
-            if (!c.activeProvider.acceptInvite(c.player, partyId)) {
+            if (!c.provider.acceptInvite(c.player, partyId)) {
                 // Invite expired, revoked, or otherwise rejected by the provider.
                 notifyPlayer(c.player, ClientNotify.EVENT_JOIN_FAILED, "", "");
                 return false;
             }
 
-            Party joinedParty = c.selfProvider.getEffectiveParty(c.player.getUniqueID());
+            Party joinedParty = c.provider.getEffectiveParty(c.player.getUniqueID());
             if (joinedParty != null) {
                 UUID joinerId = c.player.getUniqueID();
                 MinecraftForge.EVENT_BUS.post(
@@ -352,7 +352,7 @@ public class PartyAction implements IMessage {
         }
 
         private static boolean kickOrLeave(ActionContext c) {
-            Party party = c.selfProvider.getEffectiveParty(c.player.getUniqueID());
+            Party party = c.activeProvider.getEffectiveParty(c.player.getUniqueID());
             boolean isSelf = c.stringArg.equals(c.player.getName());
             Map<UUID, PartyRole> membersCopy = party != null ? new HashMap<>(party.getMembers()) :
                     Collections.emptyMap();
@@ -362,13 +362,7 @@ public class PartyAction implements IMessage {
                 targetUUID = c.player.getUniqueID();
             } else if (party != null) {
                 MinecraftServer srv = c.player.getServer();
-                for (Map.Entry<UUID, PartyRole> kv : membersCopy.entrySet()) {
-                    EntityPlayerMP onlineMember = srv != null ? srv.getPlayerList().getPlayerByUUID(kv.getKey()) : null;
-                    if (onlineMember != null && onlineMember.getName().equals(c.stringArg)) {
-                        targetUUID = kv.getKey();
-                        break;
-                    }
-                }
+                if (srv != null) targetUUID = party.findMemberByUsername(srv, c.stringArg);
             }
             if (!c.activeProvider.kickOrLeave(c.player, c.stringArg)) return false;
 
@@ -528,7 +522,7 @@ public class PartyAction implements IMessage {
             UUID targetId = party.findMemberByUsername(srv, c.stringArg);
             if (targetId == null) return false;
 
-            PartyManagerData.getInstance().setRole(party.getPartyId(), targetId, PartyRole.OWNER);
+            if (!c.activeProvider.transferOwnership(party, targetId)) return false;
             String newOwnerName = c.stringArg;
             String senderName = c.player.getName();
             EntityPlayerMP sender = c.player;
@@ -615,7 +609,7 @@ public class PartyAction implements IMessage {
                 // via syncToPlayer in dispatch() handles the visual recovery.
                 return false;
             }
-            Party party = pm.getParty(joinId);
+            Party party = c.provider.findById(joinId);
             if (party == null || !party.isFreeToJoin()) {
                 // Party was deleted or stopped accepting free joins after the client
                 // cached it. Surface a generic failure toast so the click is not silent.
@@ -627,12 +621,15 @@ public class PartyAction implements IMessage {
                 return false;
             }
             UUID joinerId = c.player.getUniqueID();
-            pm.addMember(joinId, joinerId, PartyRole.MEMBER);
+            if (!c.provider.addMemberByAdmin(party, joinerId)) {
+                notifyPlayer(c.player, ClientNotify.EVENT_JOIN_FAILED, "", "");
+                return false;
+            }
             MinecraftForge.EVENT_BUS
                     .post(new PartyEvent.Post.MemberJoined(party.getPartyId(), party.getName(), joinerId));
             String joinerName = c.player.getName();
             MinecraftServer srv = c.player.getServer();
-            IPartyProvider provider = c.selfProvider;
+            IPartyProvider provider = c.provider;
             c.pendingNotifications.add(() -> notifyPartyMembers(provider, joinerId,
                     ClientNotify.EVENT_MEMBER_JOINED, joinerName, "", srv, joinerId));
             return true;

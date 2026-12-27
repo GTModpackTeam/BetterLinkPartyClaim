@@ -25,6 +25,28 @@ import com.github.gtexpert.blpc.common.party.DefaultPartyProvider.DisbandMode;
 public class DefaultPartyProviderTest {
 
     @Test
+    void adminAddAndTransferPreserveMembershipIndex() {
+        PartyManagerData data = PartyManagerData.getInstance();
+        UUID owner = UUID.randomUUID();
+        UUID member = UUID.randomUUID();
+        Party party = data.createParty("Admin test", owner);
+        DefaultPartyProvider provider = new DefaultPartyProvider();
+        try {
+            assertTrue(provider.addMemberByAdmin(party, member));
+            assertSame(party, data.getPartyByPlayer(member));
+            assertFalse(provider.addMemberByAdmin(party, member));
+            assertFalse(provider.transferOwnership(party, UUID.randomUUID()));
+            assertTrue(provider.transferOwnership(party, member));
+            assertEquals(member, party.getOwner());
+            assertEquals(PartyRole.ADMIN, party.getRole(owner));
+            data.removeMember(party.getPartyId(), owner);
+            assertTrue(provider.addMemberByAdmin(party, owner));
+        } finally {
+            data.removeParty(party.getPartyId());
+        }
+    }
+
+    @Test
     void vetoLeavesPartyIntactAndSuccessPostsOnce() {
         PartyManagerData data = PartyManagerData.getInstance();
         Party party = data.createParty("Disband test", UUID.randomUUID());

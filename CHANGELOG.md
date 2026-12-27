@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * * *
 
+## [0.21.0]
+
+### Added
+
+- Added `/blpc admin add <partyName> <player>` and a confirmation dialog before kicking a member.
+
+### Fixed
+
+- Fixed initial Server party owner and moderator registration, BetterQuesting invitations and rejoining, and ownership transfers for linked parties.
+- Prevented Server party auto-join from overwriting an existing membership.
+
+* * *
+
 ## [0.20.0]
 
 ### Added

@@ -38,11 +38,10 @@ public class DeclineCommand extends PlayerCommand {
         }
         EntityPlayerMP player = getCommandSenderAsPlayer(sender);
         Party party = BLPCCommandHelper.requirePartyByName(args[0]);
-        if (!party.hasInvite(player.getUniqueID())) {
+        if (!PartyProviderRegistry.get().declineInvite(party, player.getUniqueID())) {
             throw new CommandException("No pending invite from party: " + args[0]);
         }
 
-        party.removeInvite(player.getUniqueID());
         PartyProviderRegistry.get().syncToAll();
         BLPCSaveHandler.INSTANCE.markDirty();
         sender.sendMessage(new TextComponentTranslation("command.blpc.decline.success", party.getName()));

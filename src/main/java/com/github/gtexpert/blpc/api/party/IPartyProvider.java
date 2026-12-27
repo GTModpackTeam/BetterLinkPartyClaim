@@ -83,6 +83,11 @@ public interface IPartyProvider {
         return null;
     }
 
+    @Nullable
+    default Party findById(UUID partyId) {
+        return null;
+    }
+
     default List<String> allPartyNames() {
         return Collections.emptyList();
     }
@@ -120,6 +125,22 @@ public interface IPartyProvider {
     boolean kickOrLeave(EntityPlayerMP actor, String targetUsername);
 
     boolean changeRole(EntityPlayerMP actor, String targetUsername, String newRole);
+
+    /** Changes ownership for an already authorized caller. */
+    default boolean transferOwnership(Party party, UUID targetId) {
+        return false;
+    }
+
+    /** Adds a member for an already authorized administrative caller. */
+    default boolean addMemberByAdmin(Party party, UUID targetId) {
+        return false;
+    }
+
+    default boolean declineInvite(Party party, UUID playerId) {
+        if (!party.hasInvite(playerId)) return false;
+        party.removeInvite(playerId);
+        return true;
+    }
 
     default boolean hasNativeParty(UUID playerUUID) {
         return getPartyName(playerUUID) != null;

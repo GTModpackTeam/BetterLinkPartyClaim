@@ -242,3 +242,6 @@ blpc.toast.claim_limit=Claim limit reached (%d/%d)
 blpc.toast.forceload_limit=Force load limit reached (%d/%d)
 blpc.toast.no_party=You must be in a party to claim chunks
 blpc.toast.dimension_blocked=Chunk claiming is not allowed in this dimension
+blpc.party.kick_confirm_title=Kick member
+blpc.party.kick_confirm_message=Kick %s from the party?
+command.blpc.add.success=Added %s to %s.

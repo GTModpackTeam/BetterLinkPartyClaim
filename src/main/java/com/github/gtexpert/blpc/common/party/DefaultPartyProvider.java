@@ -294,6 +294,27 @@ public class DefaultPartyProvider implements IPartyProvider {
     }
 
     @Override
+    public Party findById(UUID partyId) {
+        return PartyManagerData.getInstance().getParty(partyId);
+    }
+
+    @Override
+    public boolean transferOwnership(Party party, UUID targetId) {
+        Party stored = PartyManagerData.getInstance().getParty(party.getPartyId());
+        if (stored == null || !stored.isMember(targetId)) return false;
+        PartyManagerData.getInstance().setRole(stored.getPartyId(), targetId, PartyRole.OWNER);
+        return targetId.equals(stored.getOwner());
+    }
+
+    @Override
+    public boolean addMemberByAdmin(Party party, UUID targetId) {
+        PartyManagerData data = PartyManagerData.getInstance();
+        Party stored = data.getParty(party.getPartyId());
+        if (stored == null || data.getPartyByPlayer(targetId) != null || !stored.canAddMember()) return false;
+        return data.addMember(stored.getPartyId(), targetId, PartyRole.MEMBER) != null;
+    }
+
+    @Override
     public boolean changeRole(EntityPlayerMP actor, String targetUsername, String newRole) {
         PartyManagerData data = PartyManagerData.getInstance();
         Party party = getEffectiveParty(actor.getUniqueID());

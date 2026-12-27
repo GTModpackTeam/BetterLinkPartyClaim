@@ -38,7 +38,8 @@ public class AcceptCommand extends PlayerCommand {
         }
         EntityPlayerMP player = getCommandSenderAsPlayer(sender);
         Party party = BLPCCommandHelper.requirePartyByName(args[0]);
-        if (!party.hasInvite(player.getUniqueID())) {
+        if (BLPCCommandHelper.pendingInvitesFor(player.getUniqueID()).stream()
+                .noneMatch(invite -> invite.getPartyId().equals(party.getPartyId()))) {
             throw new CommandException("No pending invite from party: " + args[0]);
         }
         if (BLPCCommandHelper.resolveParty(player) != null) {
@@ -48,13 +49,16 @@ public class AcceptCommand extends PlayerCommand {
             throw new CommandException("Party is full.");
         }
 
-        IPartyProvider provider = BLPCCommandHelper.activeProviderFor(player);
+        IPartyProvider provider = com.github.gtexpert.blpc.api.party.PartyProviderRegistry.get();
         boolean ok = provider.acceptInvite(player, party.getPartyId());
         if (!ok) {
             throw new CommandException("Failed to accept invite.");
         }
         provider.syncToAll();
         BLPCSaveHandler.INSTANCE.markDirty();
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(
+                new com.github.gtexpert.blpc.api.event.PartyEvent.Post.MemberJoined(
+                        party.getPartyId(), party.getName(), player.getUniqueID()));
         sender.sendMessage(new TextComponentTranslation("command.blpc.accept.success", party.getName()));
     }
 

@@ -19,7 +19,6 @@ import com.github.gtexpert.blpc.api.party.PartyProviderRegistry;
 import com.github.gtexpert.blpc.api.party.PartyRole;
 import com.github.gtexpert.blpc.common.BLPCSaveHandler;
 import com.github.gtexpert.blpc.common.command.BLPCCommandHelper;
-import com.github.gtexpert.blpc.common.party.PartyManagerData;
 
 public class MoveOwnerCommand extends AdminSubCommand {
 
@@ -42,20 +41,22 @@ public class MoveOwnerCommand extends AdminSubCommand {
 
         Party party = BLPCCommandHelper.requirePartyByName(args[0]);
 
-        EntityPlayerMP newOwner = server.getPlayerList().getPlayerByUsername(args[1]);
-        if (newOwner == null) {
+        var targetId = party.findMemberByUsername(server, args[1]);
+        if (targetId == null) {
+            var profile = server.getPlayerProfileCache().getGameProfileForUsername(args[1]);
+            if (profile != null && party.isMember(profile.getId())) targetId = profile.getId();
+        }
+        if (targetId == null) {
             throw new CommandException("Owner player not found: " + args[1]);
         }
 
-        if (!party.isMember(newOwner.getUniqueID())) {
-            throw new CommandException("Player is not a member of this party");
+        if (!PartyProviderRegistry.get().transferOwnership(party, targetId)) {
+            throw new CommandException("Could not transfer party ownership");
         }
-
-        PartyManagerData.getInstance().setRole(party.getPartyId(), newOwner.getUniqueID(), PartyRole.OWNER);
         PartyProviderRegistry.get().syncToAll();
         BLPCSaveHandler.INSTANCE.markDirty();
         sender.sendMessage(
-                new TextComponentTranslation("command.blpc.move_owner.success", party.getName(), newOwner.getName()));
+                new TextComponentTranslation("command.blpc.move_owner.success", party.getName(), args[1]));
     }
 
     @Override
