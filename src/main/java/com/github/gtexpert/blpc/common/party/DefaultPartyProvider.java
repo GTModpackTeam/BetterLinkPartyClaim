@@ -233,6 +233,14 @@ public class DefaultPartyProvider implements IPartyProvider {
     }
 
     @Override
+    public boolean renameByAdmin(Party party, String newName) {
+        Party stored = PartyManagerData.getInstance().getParty(party.getPartyId());
+        if (stored == null) return false;
+        stored.setName(newName);
+        return true;
+    }
+
+    @Override
     public boolean invitePlayer(EntityPlayerMP inviter, String targetUsername) {
         PartyManagerData data = PartyManagerData.getInstance();
         Party party = getEffectiveParty(inviter.getUniqueID());
@@ -312,6 +320,15 @@ public class DefaultPartyProvider implements IPartyProvider {
         Party stored = data.getParty(party.getPartyId());
         if (stored == null || data.getPartyByPlayer(targetId) != null || !stored.canAddMember()) return false;
         return data.addMember(stored.getPartyId(), targetId, PartyRole.MEMBER) != null;
+    }
+
+    @Override
+    public boolean kickMemberByAdmin(Party party, UUID targetId) {
+        PartyManagerData data = PartyManagerData.getInstance();
+        Party stored = data.getParty(party.getPartyId());
+        if (stored == null || !stored.isMember(targetId) || stored.getRole(targetId) == PartyRole.OWNER) return false;
+        data.removeMember(stored.getPartyId(), targetId);
+        return true;
     }
 
     @Override

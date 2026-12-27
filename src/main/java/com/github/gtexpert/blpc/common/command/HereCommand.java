@@ -9,6 +9,7 @@ import net.minecraft.util.text.TextComponentTranslation;
 
 import org.jetbrains.annotations.NotNull;
 
+import com.github.gtexpert.blpc.api.party.PartyProviderRegistry;
 import com.github.gtexpert.blpc.common.chunk.ChunkManagerData;
 import com.github.gtexpert.blpc.common.chunk.ClaimedChunkData;
 
@@ -39,7 +40,8 @@ public class HereCommand extends PlayerCommand {
             return;
         }
 
-        String partyName = claim.partyName == null || claim.partyName.isEmpty() ? "-" : claim.partyName;
+        String currentName = PartyProviderRegistry.get().getPartyName(claim.ownerUUID);
+        String partyName = currentName == null || currentName.isEmpty() ? "-" : currentName;
         if (claim.isForceLoaded) {
             sender.sendMessage(new TextComponentTranslation("command.blpc.here.claimed_force",
                     chunkX, chunkZ, partyName, claim.ownerName));

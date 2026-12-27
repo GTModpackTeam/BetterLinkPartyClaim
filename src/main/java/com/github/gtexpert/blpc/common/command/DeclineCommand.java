@@ -33,11 +33,11 @@ public class DeclineCommand extends PlayerCommand {
     @Override
     public void execute(@NotNull MinecraftServer server, @NotNull ICommandSender sender,
                         String @NotNull [] args) throws CommandException {
-        if (args.length != 1) {
+        if (args.length < 1) {
             throw new CommandException("/blpc decline <partyName>");
         }
         EntityPlayerMP player = getCommandSenderAsPlayer(sender);
-        Party party = BLPCCommandHelper.requirePartyByName(args[0]);
+        Party party = BLPCCommandHelper.requirePartyByName(String.join(" ", args));
         if (!PartyProviderRegistry.get().declineInvite(party, player.getUniqueID())) {
             throw new CommandException("No pending invite from party: " + args[0]);
         }

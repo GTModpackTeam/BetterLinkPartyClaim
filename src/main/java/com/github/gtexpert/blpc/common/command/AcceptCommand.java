@@ -10,12 +10,15 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.TextComponentTranslation;
+import net.minecraftforge.common.MinecraftForge;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import com.github.gtexpert.blpc.api.event.PartyEvent;
 import com.github.gtexpert.blpc.api.party.IPartyProvider;
 import com.github.gtexpert.blpc.api.party.Party;
+import com.github.gtexpert.blpc.api.party.PartyProviderRegistry;
 import com.github.gtexpert.blpc.common.BLPCSaveHandler;
 
 public class AcceptCommand extends PlayerCommand {
@@ -33,11 +36,11 @@ public class AcceptCommand extends PlayerCommand {
     @Override
     public void execute(@NotNull MinecraftServer server, @NotNull ICommandSender sender,
                         String @NotNull [] args) throws CommandException {
-        if (args.length != 1) {
+        if (args.length < 1) {
             throw new CommandException("/blpc accept <partyName>");
         }
         EntityPlayerMP player = getCommandSenderAsPlayer(sender);
-        Party party = BLPCCommandHelper.requirePartyByName(args[0]);
+        Party party = BLPCCommandHelper.requirePartyByName(String.join(" ", args));
         if (BLPCCommandHelper.pendingInvitesFor(player.getUniqueID()).stream()
                 .noneMatch(invite -> invite.getPartyId().equals(party.getPartyId()))) {
             throw new CommandException("No pending invite from party: " + args[0]);
@@ -49,15 +52,15 @@ public class AcceptCommand extends PlayerCommand {
             throw new CommandException("Party is full.");
         }
 
-        IPartyProvider provider = com.github.gtexpert.blpc.api.party.PartyProviderRegistry.get();
+        IPartyProvider provider = PartyProviderRegistry.get();
         boolean ok = provider.acceptInvite(player, party.getPartyId());
         if (!ok) {
             throw new CommandException("Failed to accept invite.");
         }
         provider.syncToAll();
         BLPCSaveHandler.INSTANCE.markDirty();
-        net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(
-                new com.github.gtexpert.blpc.api.event.PartyEvent.Post.MemberJoined(
+        MinecraftForge.EVENT_BUS.post(
+                new PartyEvent.Post.MemberJoined(
                         party.getPartyId(), party.getName(), player.getUniqueID()));
         sender.sendMessage(new TextComponentTranslation("command.blpc.accept.success", party.getName()));
     }

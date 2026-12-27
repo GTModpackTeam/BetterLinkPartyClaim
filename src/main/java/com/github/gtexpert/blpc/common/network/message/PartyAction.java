@@ -287,7 +287,12 @@ public class PartyAction implements IMessage {
             String newName = c.stringArg.trim();
             if (newName.length() > 32) newName = newName.substring(0, 32);
             if (newName.isEmpty()) return false;
-            return c.activeProvider.renameParty(c.player, newName);
+            Party party = c.activeProvider.getEffectiveParty(c.player.getUniqueID());
+            if (party == null) return false;
+            String oldName = party.getName();
+            if (!c.activeProvider.renameParty(c.player, newName)) return false;
+            PartyManagerData.getInstance().preserveConfiguredServerParty(party.getPartyId(), oldName);
+            return true;
         }
 
         private static boolean invitePlayer(ActionContext c) {
@@ -344,7 +349,7 @@ public class PartyAction implements IMessage {
                         new PartyEvent.Post.MemberJoined(joinedParty.getPartyId(), joinedParty.getName(), joinerId));
                 String joinerName = c.player.getName();
                 MinecraftServer srv = c.player.getServer();
-                IPartyProvider provider = c.activeProvider;
+                IPartyProvider provider = c.provider;
                 c.pendingNotifications.add(() -> notifyPartyMembers(provider, joinerId,
                         ClientNotify.EVENT_MEMBER_JOINED, joinerName, "", srv, joinerId));
             }
@@ -455,21 +460,19 @@ public class PartyAction implements IMessage {
 
         /** Retained for wire-protocol stability — current UI uses {@code ACTION_SET_FAKEPLAYER_TRUST}. */
         private static boolean toggleFakePlayers(ActionContext c) {
-            Party party = getOrCreateSelfParty(c.player, c.activeProvider);
-            if (party == null) return false;
-            PartyRole role = party.getRole(c.player.getUniqueID());
-            if (role == null || !role.canInvite()) return false;
-            TrustLevel next = switch (party.getFakePlayerTrustLevel()) {
-                case NONE -> TrustLevel.ALLY;
-                case ALLY -> TrustLevel.MEMBER;
-                default -> TrustLevel.NONE;
-            };
-            party.setFakePlayerTrustLevel(next);
-            return true;
+            return onAdminSettingsParty(c, party -> {
+                TrustLevel next = switch (party.getFakePlayerTrustLevel()) {
+                    case NONE -> TrustLevel.ALLY;
+                    case ALLY -> TrustLevel.MEMBER;
+                    default -> TrustLevel.NONE;
+                };
+                party.setFakePlayerTrustLevel(next);
+                return true;
+            });
         }
 
         private static boolean toggleExplosionProtection(ActionContext c) {
-            return onAdminParty(c, p -> {
+            return onAdminSettingsParty(c, p -> {
                 p.setProtectExplosions("true".equals(c.stringArg));
                 return true;
             });
@@ -484,10 +487,8 @@ public class PartyAction implements IMessage {
                     return false;
                 }
                 if (targetPartyId.equals(effective.getPartyId())) return false;
-                Party party = c.activeProvider.getSettingsParty(effective);
+                Party party = c.activeProvider.getOrCreateSettingsParty(effective);
                 if (party == null) return false;
-                PartyRole storedRole = party.getRole(c.player.getUniqueID());
-                if (storedRole == null || !storedRole.canInvite()) return false;
                 UUID legacyId = c.provider.getLegacyRelationId(targetPartyId);
                 switch (action) {
                     case PartyAction.ACTION_ADD_ALLY -> {
@@ -538,7 +539,7 @@ public class PartyAction implements IMessage {
         }
 
         private static boolean setTrustLevel(ActionContext c) {
-            return onAdminParty(c, party -> {
+            return onAdminSettingsParty(c, party -> {
                 String[] parts = c.stringArg.split(":", 2);
                 if (parts.length != 2) return false;
                 TrustAction ta = TrustAction.fromNbtKey(parts[0]);
@@ -550,7 +551,7 @@ public class PartyAction implements IMessage {
         }
 
         private static boolean setFakePlayerTrust(ActionContext c) {
-            return onAdminParty(c, party -> {
+            return onAdminSettingsParty(c, party -> {
                 TrustLevel level = TrustLevel.fromName(c.stringArg);
                 if (level.ordinal() > TrustLevel.MEMBER.ordinal()) return false;
                 party.setFakePlayerTrustLevel(level);
@@ -559,14 +560,14 @@ public class PartyAction implements IMessage {
         }
 
         private static boolean setFreeToJoin(ActionContext c) {
-            return onAdminParty(c, p -> {
+            return onAdminSettingsParty(c, p -> {
                 p.setFreeToJoin("true".equals(c.stringArg));
                 return true;
             });
         }
 
         private static boolean setColor(ActionContext c) {
-            return onAdminParty(c, p -> {
+            return onAdminSettingsParty(c, p -> {
                 try {
                     p.setColor(Integer.parseInt(c.stringArg));
                     return true;
@@ -577,7 +578,7 @@ public class PartyAction implements IMessage {
         }
 
         private static boolean setDescription(ActionContext c) {
-            return onAdminParty(c, p -> {
+            return onAdminSettingsParty(c, p -> {
                 String desc = c.stringArg.trim();
                 if (desc.length() > 256) desc = desc.substring(0, 256);
                 p.setDescription(desc);
@@ -586,7 +587,7 @@ public class PartyAction implements IMessage {
         }
 
         private static boolean setMaxMembers(ActionContext c) {
-            return onAdminParty(c, p -> {
+            return onAdminSettingsParty(c, p -> {
                 try {
                     p.setMaxMembers(Math.min(100, Math.max(0, Integer.parseInt(c.stringArg))));
                     return true;
@@ -660,6 +661,13 @@ public class PartyAction implements IMessage {
         private static boolean onAdminParty(ActionContext c, Predicate<Party> action) {
             Party party = getAdminParty(c.player, c.activeProvider);
             return party != null && action.test(party);
+        }
+
+        private static boolean onAdminSettingsParty(ActionContext c, Predicate<Party> action) {
+            return onAdminParty(c, effective -> {
+                Party settings = c.activeProvider.getOrCreateSettingsParty(effective);
+                return settings != null && action.test(settings);
+            });
         }
 
         /**

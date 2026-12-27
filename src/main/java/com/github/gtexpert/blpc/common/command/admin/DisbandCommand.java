@@ -35,10 +35,10 @@ public class DisbandCommand extends AdminSubCommand {
     @Override
     public void execute(@NotNull MinecraftServer server, @NotNull ICommandSender sender,
                         String @NotNull [] args) throws CommandException {
-        if (args.length != 1) {
+        if (args.length < 1) {
             throw new CommandException("/blpc admin disband <partyName>");
         }
-        Party party = BLPCCommandHelper.requirePartyByName(args[0]);
+        Party party = BLPCCommandHelper.requirePartyByName(String.join(" ", args));
 
         String partyName = party.getName();
         List<UUID> members = new ArrayList<>(party.getMemberUUIDs());

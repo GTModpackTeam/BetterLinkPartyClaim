@@ -80,7 +80,7 @@ public class CoreModule implements IModule {
         BLPCSaveHandler.INSTANCE.loadAll(event.getServer());
 
         // Auto-create server party on server start
-        if (ModConfig.serverParty.enabled) {
+        if (ModConfig.serverParty.enabled && PartyManagerData.getInstance().getServerPartyId() == null) {
             PartyManagerData pmData = PartyManagerData.getInstance();
             boolean exists = pmData.getAllParties().stream()
                     .anyMatch(p -> p.getName().equals(ModConfig.serverParty.name));
@@ -95,7 +95,10 @@ public class CoreModule implements IModule {
                     // Server start: player may be offline; resolve via profile cache
                     ownerProfile = event.getServer().getPlayerProfileCache()
                             .getGameProfileForUsername(ownerName);
-                    if (ownerProfile != null) {
+                    if (ownerProfile != null && pmData.getPartyByPlayer(ownerProfile.getId()) != null) {
+                        ModLog.PARTY.warn("Owner player '{}' already belongs to a party", ownerName);
+                        ownerProfile = null;
+                    } else if (ownerProfile != null) {
                         serverParty.addMember(ownerProfile.getId(), PartyRole.OWNER);
                     } else {
                         ModLog.PARTY.warn("Owner player '{}' not found in profile cache", ownerName);
@@ -107,7 +110,9 @@ public class CoreModule implements IModule {
                     GameProfile modProfile = event.getServer().getPlayerProfileCache()
                             .getGameProfileForUsername(modName);
                     if (modProfile != null) {
-                        if (ownerProfile == null || !modProfile.getId().equals(ownerProfile.getId())) {
+                        if (pmData.getPartyByPlayer(modProfile.getId()) != null) {
+                            ModLog.PARTY.warn("Moderator player '{}' already belongs to a party", modName);
+                        } else if (ownerProfile == null || !modProfile.getId().equals(ownerProfile.getId())) {
                             serverParty.addMember(modProfile.getId(), PartyRole.ADMIN);
                         }
                     } else {

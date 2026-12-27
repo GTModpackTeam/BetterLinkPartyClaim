@@ -75,12 +75,14 @@ public class PlayerLoginHandler {
 
         // Auto-join server party if configured
         if (activeProvider.getEffectiveParty(player.getUniqueID()) == null &&
-                !activeProvider.hasNativeParty(player.getUniqueID()) && ModConfig.serverParty.enabled) {
-            Party serverParty = activeProvider.findByName(ModConfig.serverParty.name);
+                !activeProvider.hasNativeParty(player.getUniqueID()) &&
+                (ModConfig.serverParty.enabled || pmData.getServerPartyId() != null)) {
+            Party serverParty = pmData.getServerPartyId() != null ? activeProvider.findById(pmData.getServerPartyId()) :
+                    activeProvider.findByName(ModConfig.serverParty.name);
             if (serverParty != null && serverParty.isFreeToJoin() && serverParty.canAddMember()) {
                 if (activeProvider.addMemberByAdmin(serverParty, player.getUniqueID())) {
                     ModLog.PARTY.info("Auto-joined player {} to server party \"{}\" on login",
-                            player.getName(), ModConfig.serverParty.name);
+                            player.getName(), serverParty.getName());
                     BLPCSaveHandler.INSTANCE.markDirty();
                     activeProvider.syncToAll();
                 }

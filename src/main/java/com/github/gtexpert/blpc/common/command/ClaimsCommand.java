@@ -41,6 +41,13 @@ public class ClaimsCommand extends PlayerCommand {
             return;
         }
 
+        if (!ModConfig.claims.additiveLimits) {
+            sender.sendMessage(new TextComponentTranslation("command.blpc.claims.individual",
+                    personalClaims, ModConfig.claims.maxClaimsPerPlayer,
+                    personalForce, ModConfig.claims.maxForceLoadsPerPlayer));
+            return;
+        }
+
         int partyClaims = 0;
         int partyForce = 0;
         for (ClaimedChunkData claim : chunks.getAllClaims()) {

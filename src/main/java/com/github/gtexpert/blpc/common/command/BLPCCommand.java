@@ -6,6 +6,7 @@ import net.minecraftforge.server.command.CommandTreeBase;
 import org.jetbrains.annotations.NotNull;
 
 import com.github.gtexpert.blpc.common.command.admin.AdminCommand;
+import com.github.gtexpert.blpc.common.command.admin.ServerPartyCommand;
 
 public class BLPCCommand extends CommandTreeBase {
 
@@ -19,6 +20,7 @@ public class BLPCCommand extends CommandTreeBase {
         addSubcommand(new AcceptCommand());
         addSubcommand(new DeclineCommand());
         addSubcommand(new LeaveCommand());
+        addSubcommand(new ServerPartyCommand());
         addSubcommand(new AdminCommand());
     }
 
@@ -29,7 +31,7 @@ public class BLPCCommand extends CommandTreeBase {
 
     @Override
     public @NotNull String getUsage(@NotNull ICommandSender sender) {
-        return "/blpc <list|info|me|here|claims|invites|accept|decline|leave|admin>";
+        return "/blpc <list|info|me|here|claims|invites|accept|decline|leave|server|admin>";
     }
 
     @Override

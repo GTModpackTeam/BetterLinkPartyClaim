@@ -136,11 +136,14 @@ addons that don't override get sensible defaults.
 
 ### Server Party
 
-When `ModConfig.serverParty.enabled` and `ModConfig.serverParty.freeToJoin` are both enabled,
-`PlayerLoginHandler.onPlayerLogin()` automatically joins new players (who have no native party)
-to the configured server party as `MEMBER`. The server party is looked up by name via
-`findByName()` — implementations like `BQuPartyProvider` delegate this to `DefaultPartyProvider`
-fallback for non-linked players.
+When server party creation is enabled, `PlayerLoginHandler.onPlayerLogin()` automatically joins
+players without a party if the server party's Free to Join setting is enabled. The configuration's
+`freeToJoin` value sets the initial value when creating the party.
+
+Operators can use `/blpc server <partyName>` to select an existing party, including a linked BQu
+party. The selection is saved by party ID and enables automatic joining even if automatic creation
+is disabled. `/blpc admin rename <partyName> <newName>` renames a party without changing its ID.
+If the selected party is unavailable, automatic joining is skipped rather than creating a replacement.
 
 Configure in `config/blpc/blpc.cfg`:
 

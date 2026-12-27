@@ -1,5 +1,6 @@
 package com.github.gtexpert.blpc.common.command.admin;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -36,10 +37,11 @@ public class AddCommand extends AdminSubCommand {
     @Override
     public void execute(@NotNull MinecraftServer server, @NotNull ICommandSender sender,
                         String @NotNull [] args) throws CommandException {
-        if (args.length != 2) throw new CommandException(getUsage(sender));
-        Party party = BLPCCommandHelper.requirePartyByName(args[0]);
-        GameProfile profile = server.getPlayerProfileCache().getGameProfileForUsername(args[1]);
-        if (profile == null || profile.getId() == null) throw new CommandException("Player not found: " + args[1]);
+        if (args.length < 2) throw new CommandException(getUsage(sender));
+        Party party = BLPCCommandHelper.requirePartyByName(String.join(" ", Arrays.copyOf(args, args.length - 1)));
+        GameProfile profile = server.getPlayerProfileCache().getGameProfileForUsername(args[args.length - 1]);
+        if (profile == null || profile.getId() == null)
+            throw new CommandException("Player not found: " + args[args.length - 1]);
         var provider = PartyProviderRegistry.get();
         if (!provider.addMemberByAdmin(party, profile.getId())) {
             throw new CommandException(

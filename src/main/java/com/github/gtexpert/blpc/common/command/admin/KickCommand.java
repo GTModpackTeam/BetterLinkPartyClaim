@@ -1,5 +1,6 @@
 package com.github.gtexpert.blpc.common.command.admin;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
@@ -23,7 +24,6 @@ import com.github.gtexpert.blpc.common.chunk.ChunkManagerData;
 import com.github.gtexpert.blpc.common.command.BLPCCommandHelper;
 import com.github.gtexpert.blpc.common.network.ModNetwork;
 import com.github.gtexpert.blpc.common.network.message.ClientNotify;
-import com.github.gtexpert.blpc.common.party.PartyManagerData;
 
 public class KickCommand extends AdminSubCommand {
 
@@ -40,23 +40,24 @@ public class KickCommand extends AdminSubCommand {
     @Override
     public void execute(@NotNull MinecraftServer server, @NotNull ICommandSender sender,
                         String @NotNull [] args) throws CommandException {
-        if (args.length != 2) {
+        if (args.length < 2) {
             throw new CommandException("/blpc admin kick <partyName> <player>");
         }
-        Party party = BLPCCommandHelper.requirePartyByName(args[0]);
+        Party party = BLPCCommandHelper.requirePartyByName(String.join(" ", Arrays.copyOf(args, args.length - 1)));
 
-        UUID targetUUID = resolveMemberUUID(server, party, args[1]);
+        UUID targetUUID = resolveMemberUUID(server, party, args[args.length - 1]);
         if (targetUUID == null) {
-            throw new CommandException("Player is not a member of this party: " + args[1]);
+            throw new CommandException("Player is not a member of this party: " + args[args.length - 1]);
         }
         if (party.getRole(targetUUID) == PartyRole.OWNER) {
             throw new CommandException("Cannot kick the party owner. Use /blpc admin move-owner first.");
         }
 
         String targetName = BLPCCommandHelper.resolveName(server, party, targetUUID);
+        if (!PartyProviderRegistry.get().kickMemberByAdmin(party, targetUUID)) {
+            throw new CommandException("command.blpc.kick.failed");
+        }
         ChunkManagerData.getInstance().releaseAllClaims(targetUUID, sender.getEntityWorld());
-        PartyManagerData.getInstance().removeMember(party.getPartyId(), targetUUID);
-        PartyManagerData.getInstance().setBQuLinked(targetUUID, false);
         PartyProviderRegistry.get().syncToAll();
         BLPCSaveHandler.INSTANCE.markDirty();
 

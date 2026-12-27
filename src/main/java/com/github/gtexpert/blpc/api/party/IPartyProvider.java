@@ -70,6 +70,11 @@ public interface IPartyProvider {
         return party;
     }
 
+    @Nullable
+    default Party getOrCreateSettingsParty(Party party) {
+        return getSettingsParty(party);
+    }
+
     /** Convenience shortcut for {@code getEffectiveParty(uuid).getOwner()}. */
     @Nullable
     default UUID getOwner(UUID playerUUID) {
@@ -117,6 +122,10 @@ public interface IPartyProvider {
 
     boolean renameParty(EntityPlayerMP player, String newName);
 
+    default boolean renameByAdmin(Party party, String newName) {
+        return false;
+    }
+
     boolean invitePlayer(EntityPlayerMP inviter, String targetUsername);
 
     boolean acceptInvite(EntityPlayerMP player, UUID partyId);
@@ -133,6 +142,10 @@ public interface IPartyProvider {
 
     /** Adds a member for an already authorized administrative caller. */
     default boolean addMemberByAdmin(Party party, UUID targetId) {
+        return false;
+    }
+
+    default boolean kickMemberByAdmin(Party party, UUID targetId) {
         return false;
     }
 

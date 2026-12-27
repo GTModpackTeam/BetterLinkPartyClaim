@@ -36,10 +36,10 @@ public class InfoCommand extends PlayerCommand {
     @Override
     public void execute(@NotNull MinecraftServer server, @NotNull ICommandSender sender,
                         String @NotNull [] args) throws CommandException {
-        if (args.length != 1) {
+        if (args.length < 1) {
             throw new CommandException("/blpc info <partyName>");
         }
-        Party party = BLPCCommandHelper.requirePartyByName(args[0]);
+        Party party = BLPCCommandHelper.requirePartyByName(String.join(" ", args));
 
         String ownerName = BLPCCommandHelper.resolveOwnerName(server, party);
         int claimCount = countClaims(party);
