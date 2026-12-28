@@ -20,6 +20,15 @@ class CommandNameParsingTest {
     }
 
     @Test
+    void renameCompletionWorksWithOrWithoutTheQuote() {
+        var names = Arrays.asList("Red Team", "Blue");
+        var quoted = Arrays.asList("\"Red Team\"");
+        assertEquals(quoted, RenameCommand.completeName("red", names));
+        assertEquals(quoted, RenameCommand.completeName("\"Red", names));
+        assertEquals(Arrays.asList("Blue"), RenameCommand.completeName("B", names));
+    }
+
+    @Test
     void completionOffersTheNextWordOfAName() {
         var names = Arrays.asList("Red Team", "Redstone", "Blue");
         assertEquals(Arrays.asList("Red", "Redstone"),

@@ -27,6 +27,15 @@ public interface IPartyProvider {
     @Nullable
     String getPartyName(UUID playerUUID);
 
+    /**
+     * Name of the party whose BLPC protection applies to the player. Override when
+     * {@link #getPartyName} can name a party that {@link #getEffectiveParty} ignores.
+     */
+    @Nullable
+    default String getEffectivePartyName(UUID playerUUID) {
+        return getPartyName(playerUUID);
+    }
+
     List<UUID> getPartyMembers(UUID playerUUID);
 
     /** Returns the role name, or {@code null} if not in a party. */

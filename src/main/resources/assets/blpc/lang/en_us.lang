@@ -23,6 +23,7 @@ command.blpc.info.claims=Claimed Chunks: %d
 command.blpc.kick.success=Kicked %s from party "%s".
 command.blpc.kick.failed=Could not remove the member; no claims were released.
 command.blpc.server.success=Server party set to %s. Automatic joining follows its Free to Join setting.
+command.blpc.server.failed=Cannot set %s as the server party: its settings record belongs to another party.
 command.blpc.rename.invalid=Name must be 1-32 characters.
 command.blpc.rename.duplicate=Party name already in use: %s
 command.blpc.rename.failed=Could not rename party.

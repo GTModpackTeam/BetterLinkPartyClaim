@@ -23,6 +23,7 @@ command.blpc.info.claims=確保チャンク数: %d
 command.blpc.kick.success=%s をパーティ「%s」からキックしました。
 command.blpc.kick.failed=メンバーを削除できませんでした。チャンクは解除されていません。
 command.blpc.server.success=サーバーパーティを「%s」に設定しました。自動参加はパーティの自由参加設定に従います。
+command.blpc.server.failed=「%s」はサーバーパーティに設定できません。設定の記録が別のパーティと共有されています。
 command.blpc.rename.invalid=名前は1〜32文字にしてください。
 command.blpc.rename.duplicate=そのパーティ名は既に使用されています: %s
 command.blpc.rename.failed=パーティ名を変更できませんでした。

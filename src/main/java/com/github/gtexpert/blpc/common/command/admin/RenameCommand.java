@@ -65,9 +65,16 @@ public class RenameCommand extends AdminSubCommand {
     public @NotNull List<String> getTabCompletions(@NotNull MinecraftServer server, @NotNull ICommandSender sender,
                                                    String @NotNull [] args, @Nullable BlockPos pos) {
         if (args.length != 1) return Collections.emptyList();
-        return getListOfStringsMatchingLastWord(args, BLPCCommandHelper.allPartyNames().stream()
+        return completeName(args[0], BLPCCommandHelper.allPartyNames());
+    }
+
+    /** Matches the name with or without its opening quote; names with spaces are offered quoted. */
+    static List<String> completeName(String typed, List<String> names) {
+        return names.stream()
                 .map(name -> name.contains(" ") ? '"' + name + '"' : name)
-                .collect(Collectors.toList()));
+                .filter(quoted -> doesStringStartWith(typed,
+                        typed.startsWith("\"") ? quoted : quoted.replace("\"", "")))
+                .collect(Collectors.toList());
     }
 
     /** Splits {@code old new}, either side optionally quoted; {@code null} if the boundary is ambiguous. */

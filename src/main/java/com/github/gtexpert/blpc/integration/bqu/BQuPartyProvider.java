@@ -83,6 +83,13 @@ public class BQuPartyProvider implements IPartyProvider {
     }
 
     @Override
+    @Nullable
+    public String getEffectivePartyName(UUID playerUUID) {
+        Party party = getEffectiveParty(playerUUID);
+        return party != null ? party.getName() : null;
+    }
+
+    @Override
     public List<UUID> getPartyMembers(UUID playerUUID) {
         DBEntry<IParty> entry = PartyManager.INSTANCE.getParty(playerUUID);
         if (entry != null) return new ArrayList<>(entry.getValue().getMembers());
@@ -362,9 +369,9 @@ public class BQuPartyProvider implements IPartyProvider {
     @Override
     public boolean acceptInvite(EntityPlayerMP player, UUID partyId) {
         UUID playerId = QuestingAPI.getQuestingUUID(player);
-        if (PartyManager.INSTANCE.getParty(playerId) != null) return false;
         int bquId = findBQuIntId(partyId);
         if (bquId < 0) return fallback.acceptInvite(player, partyId);
+        if (PartyManager.INSTANCE.getParty(playerId) != null) return false;
         IParty party = PartyManager.INSTANCE.getValue(bquId);
         if (party == null) return fallback.acceptInvite(player, partyId);
 
@@ -452,9 +459,16 @@ public class BQuPartyProvider implements IPartyProvider {
             Party merged = buildMergedParty(entry);
             if (merged.getPartyId().equals(partyId)) return merged;
             Party backing = findBackingParty(merged, PartyManagerData.getInstance());
-            if (backing != null && backing.getPartyId().equals(partyId) && movedTo(backing, merged)) return merged;
+            if (backing != null && backing.getPartyId().equals(partyId) && movedTo(backing, merged) && aliases(backing))
+                return merged;
         }
         return fallback.findById(partyId);
+    }
+
+    /** A record still listed with its own members keeps its id, except for the selected server party. */
+    private boolean aliases(Party backing) {
+        return backing.getPartyId().equals(PartyManagerData.getInstance().getServerPartyId()) ||
+                withoutLinkedMembers(backing).getMembers().isEmpty();
     }
 
     /** A single shared member is not enough: the backing record's owner (or everyone) must have moved. */
@@ -492,9 +506,9 @@ public class BQuPartyProvider implements IPartyProvider {
 
     @Override
     public boolean addMemberByAdmin(Party party, UUID targetId) {
-        if (PartyManager.INSTANCE.getParty(targetId) != null) return false;
         int id = findBQuIntId(party.getPartyId());
         if (id < 0) return fallback.addMemberByAdmin(party, targetId);
+        if (PartyManager.INSTANCE.getParty(targetId) != null) return false;
         for (DBEntry<IParty> entry : PartyManager.INSTANCE.getEntries()) {
             if (entry.getID() != id || !isLinked(entry)) continue;
             if (!party.canAddMember()) return false;
@@ -568,7 +582,16 @@ public class BQuPartyProvider implements IPartyProvider {
             return false;
         }
 
+        PartyManagerData data = PartyManagerData.getInstance();
+        Party backing = isLinked(entry) ? findBackingParty(buildMergedParty(entry), data) : null;
         entry.getValue().setStatus(targetId, role);
+        // Unlinking keeps the BLPC record, so it has to follow every role BQu changed (incl. the old owner).
+        if (backing != null) {
+            for (UUID member : entry.getValue().getMembers()) {
+                if (data.getPartyByPlayer(member) == backing)
+                    data.setRole(backing.getPartyId(), member, mapRole(entry.getValue().getStatus(member)));
+            }
+        }
         NetPartySync.quickSync(entry.getID());
         return true;
     }
