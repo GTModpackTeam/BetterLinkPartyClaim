@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Data loss when saving or loading**
+    - A failed save or backup no longer deletes the previous party, claim, or waypoint files, and the save is retried.
+    - An unreadable data file is kept as `*.corrupt-<time>` and restored from `betterlink/pc/backup/` instead of being deleted by the next save. `config.dat` is now backed up too.
+    - Data files are now actually flushed to disk before replacing the old ones.
 - **Server party membership**
     - Initial owner and moderator registration now updates the member lookup correctly. Auto-join no longer overwrites an existing party membership, and kicked members can rejoin when permitted.
     - Auto-join adds players to the linked BetterQuesting party when the Server party is linked, and disbanding the Server party clears the saved selection.

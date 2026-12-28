@@ -61,7 +61,7 @@ world/betterlink/pc/
     └── ...
 ```
 
-`BLPCSaveHandler` uses atomic write + backup-swap for crash safety. `loadAll` at `ServerStarting`, `saveAll` at `WorldSave` + `ServerStopping`.
+`BLPCSaveHandler` writes through `SafeFiles`: new files are written and fsynced first, the previous ones copied to `backup/`, then replaced one by one; stale files are removed last. Unreadable files are renamed `*.corrupt-<time>` and restored from `backup/`. `loadAll` at `ServerStarting`, `saveAll` at `WorldSave` + `ServerStopping`.
 
 ## Server Party
 
