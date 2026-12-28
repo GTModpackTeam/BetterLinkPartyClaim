@@ -74,14 +74,18 @@ public class PlayerLoginHandler {
         IPartyProvider activeProvider = PartyProviderRegistry.get();
 
         // Auto-join server party if configured
-        if (!activeProvider.hasNativeParty(player.getUniqueID()) && ModConfig.serverParty.enabled) {
-            Party serverParty = activeProvider.findByName(ModConfig.serverParty.name);
-            if (serverParty != null && serverParty.isFreeToJoin()) {
-                pmData.addMember(serverParty.getPartyId(), player.getUniqueID(), PartyRole.MEMBER);
-                ModLog.PARTY.info("Auto-joined player {} to server party \"{}\" on login",
-                        player.getName(), ModConfig.serverParty.name);
-                BLPCSaveHandler.INSTANCE.markDirty();
-                activeProvider.syncToAll();
+        if (activeProvider.getEffectiveParty(player.getUniqueID()) == null &&
+                !activeProvider.hasNativeParty(player.getUniqueID()) &&
+                (ModConfig.serverParty.enabled || pmData.getServerPartyId() != null)) {
+            Party serverParty = pmData.getServerPartyId() != null ? activeProvider.findById(pmData.getServerPartyId()) :
+                    activeProvider.findByName(ModConfig.serverParty.name);
+            if (serverParty != null && serverParty.isFreeToJoin() && serverParty.canAddMember()) {
+                if (activeProvider.addMemberByAdmin(serverParty, player.getUniqueID())) {
+                    ModLog.PARTY.info("Auto-joined player {} to server party \"{}\" on login",
+                            player.getName(), serverParty.getName());
+                    BLPCSaveHandler.INSTANCE.markDirty();
+                    activeProvider.syncToAll();
+                }
             }
         }
 
@@ -127,10 +131,7 @@ public class PlayerLoginHandler {
         ModNetwork.INSTANCE.sendTo(
                 new PartySync(PartyProviderRegistry.get().serializeForClient()), player);
 
-        // getPartyId(), not PartyManagerData#getPartyByPlayer() — see WaypointAction.Handler's
-        // javadoc: a BQu-linked player who joined entirely through BQu's own UI may have no
-        // BLPC-side Party record, and getPartyId() is the only id guaranteed stable across members.
-        sendWaypointSync(player, activeProvider.getPartyId(player.getUniqueID()));
+        sendWaypointSync(player, waypointPartyId(player.getUniqueID()));
     }
 
     /** Mid-session join: sync the party's shared waypoints without waiting for a relog. */
@@ -138,7 +139,7 @@ public class PlayerLoginHandler {
     public static void onMemberJoined(PartyEvent.Post.MemberJoined event) {
         EntityPlayerMP member = onlinePlayer(event.getMemberUUID());
         if (member == null) return;
-        sendWaypointSync(member, PartyProviderRegistry.get().getPartyId(event.getMemberUUID()));
+        sendWaypointSync(member, waypointPartyId(event.getMemberUUID()));
     }
 
     /** Left/kicked: clear the party's shared waypoints (null id sends an empty list). */
@@ -156,6 +157,15 @@ public class PlayerLoginHandler {
             EntityPlayerMP member = onlinePlayer(memberId);
             if (member != null) sendWaypointSync(member, null);
         }
+    }
+
+    /**
+     * The effective party's id, matching what {@code WaypointAction} writes to: an unlinked BQu
+     * member uses the BLPC record, not the native party that {@code getPartyId} reports.
+     */
+    private static UUID waypointPartyId(UUID playerId) {
+        Party party = PartyProviderRegistry.get().getEffectiveParty(playerId);
+        return party != null ? party.getPartyId() : null;
     }
 
     private static EntityPlayerMP onlinePlayer(UUID playerId) {

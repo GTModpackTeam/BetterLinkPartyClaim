@@ -27,6 +27,15 @@ public interface IPartyProvider {
     @Nullable
     String getPartyName(UUID playerUUID);
 
+    /**
+     * Name of the party whose BLPC protection applies to the player. Override when
+     * {@link #getPartyName} can name a party that {@link #getEffectiveParty} ignores.
+     */
+    @Nullable
+    default String getEffectivePartyName(UUID playerUUID) {
+        return getPartyName(playerUUID);
+    }
+
     List<UUID> getPartyMembers(UUID playerUUID);
 
     /** Returns the role name, or {@code null} if not in a party. */
@@ -70,6 +79,11 @@ public interface IPartyProvider {
         return party;
     }
 
+    @Nullable
+    default Party getOrCreateSettingsParty(Party party) {
+        return getSettingsParty(party);
+    }
+
     /** Convenience shortcut for {@code getEffectiveParty(uuid).getOwner()}. */
     @Nullable
     default UUID getOwner(UUID playerUUID) {
@@ -80,6 +94,11 @@ public interface IPartyProvider {
     /** Returns the party with the given name, or {@code null}. */
     @Nullable
     default Party findByName(String name) {
+        return null;
+    }
+
+    @Nullable
+    default Party findById(UUID partyId) {
         return null;
     }
 
@@ -112,6 +131,10 @@ public interface IPartyProvider {
 
     boolean renameParty(EntityPlayerMP player, String newName);
 
+    default boolean renameByAdmin(Party party, String newName) {
+        return false;
+    }
+
     boolean invitePlayer(EntityPlayerMP inviter, String targetUsername);
 
     boolean acceptInvite(EntityPlayerMP player, UUID partyId);
@@ -120,6 +143,26 @@ public interface IPartyProvider {
     boolean kickOrLeave(EntityPlayerMP actor, String targetUsername);
 
     boolean changeRole(EntityPlayerMP actor, String targetUsername, String newRole);
+
+    /** Changes ownership for an already authorized caller. */
+    default boolean transferOwnership(Party party, UUID targetId) {
+        return false;
+    }
+
+    /** Adds a member for an already authorized administrative caller. */
+    default boolean addMemberByAdmin(Party party, UUID targetId) {
+        return false;
+    }
+
+    default boolean kickMemberByAdmin(Party party, UUID targetId) {
+        return false;
+    }
+
+    default boolean declineInvite(Party party, UUID playerId) {
+        if (!party.hasInvite(playerId)) return false;
+        party.removeInvite(playerId);
+        return true;
+    }
 
     default boolean hasNativeParty(UUID playerUUID) {
         return getPartyName(playerUUID) != null;

@@ -4,6 +4,7 @@ import java.util.*;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.network.NetworkPlayerInfo;
+import net.minecraft.client.resources.I18n;
 
 import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.api.widget.IWidget;
@@ -15,6 +16,7 @@ import com.github.gtexpert.blpc.api.party.Party;
 import com.github.gtexpert.blpc.api.party.PartyRole;
 import com.github.gtexpert.blpc.client.gui.BLPCColors;
 import com.github.gtexpert.blpc.client.gui.party.PartyWidgets.MemberEntry;
+import com.github.gtexpert.blpc.client.gui.party.widget.ConfirmDialog;
 import com.github.gtexpert.blpc.client.gui.party.widget.LiveSearchableList;
 import com.github.gtexpert.blpc.common.network.message.PartyAction;
 import com.github.gtexpert.blpc.common.party.ClientPartyCache;
@@ -38,7 +40,7 @@ public class MembersPanel {
         PartyRole[] myRoleRef = { myRole };
 
         LiveSearchableList<MemberEntry> membersList = new LiveSearchableList<>(
-                entry -> createMemberRow(entry, partyId, playerId, myRoleRef[0], canManage),
+                entry -> createMemberRow(entry, partyId, playerId, myRoleRef[0], canManage, panel),
                 entry -> entry.name,
                 "blpc.party.no_players_online");
         LiveSearchableList<MemberEntry> inviteList = canManage ? new LiveSearchableList<>(
@@ -100,7 +102,7 @@ public class MembersPanel {
     }
 
     private static IWidget createMemberRow(MemberEntry entry, UUID partyId, UUID playerId,
-                                           PartyRole myRole, boolean canManage) {
+                                           PartyRole myRole, boolean canManage, ModularPanel panel) {
         int color = PartyWidgets.getRoleColor(entry.role);
         String label = PartyWidgets.formatMemberLabel(entry.name, entry.role);
         ButtonWidget<?> btn = PartyWidgets.createPlayerRow(entry.uuid, label, color);
@@ -112,8 +114,18 @@ public class MembersPanel {
                 myRole.canKick(entry.role);
         if (canSelfLeave || canKickOther) {
             String playerName = entry.name;
-            btn.onMousePressed(b -> PartyWidgets.sendAndApply(
-                    PartyAction.kickOrLeave(playerName), partyId, p -> p.removeMember(entry.uuid)));
+            btn.onMousePressed(b -> {
+                if (canSelfLeave) {
+                    return PartyWidgets.sendAndApply(
+                            PartyAction.kickOrLeave(playerName), partyId, p -> p.removeMember(entry.uuid));
+                }
+                ConfirmDialog.show(panel, builder -> builder.title("blpc.party.kick_confirm_title")
+                        .message(I18n.format("blpc.party.kick_confirm_message", playerName))
+                        .closeParent(false)
+                        .onConfirm(() -> PartyWidgets.sendAndApply(
+                                PartyAction.kickOrLeave(playerName), partyId, p -> p.removeMember(entry.uuid))));
+                return true;
+            });
             btn.addTooltipLine(IKey.lang(canSelfLeave ? "blpc.party.tooltip.member_self" : "blpc.party.tooltip.kick"));
         }
 

@@ -10,6 +10,7 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.server.MinecraftServer;
+import net.minecraftforge.common.UsernameCache;
 import net.minecraftforge.common.util.Constants;
 
 import org.apache.logging.log4j.LogManager;
@@ -343,7 +344,10 @@ public class Party {
         UUID cached = findMemberByName(name);
         if (cached != null) return cached;
         EntityPlayerMP online = server.getPlayerList().getPlayerByUsername(name);
-        return online != null && members.containsKey(online.getUniqueID()) ? online.getUniqueID() : null;
+        if (online != null && members.containsKey(online.getUniqueID())) return online.getUniqueID();
+        return members.keySet().stream()
+                .filter(uuid -> name.equalsIgnoreCase(UsernameCache.getLastKnownUsername(uuid)))
+                .findFirst().orElse(null);
     }
 
     /**

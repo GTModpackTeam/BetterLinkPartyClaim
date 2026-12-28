@@ -18,6 +18,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.Constants;
+import net.minecraftforge.fml.common.FMLCommonHandler;
 
 import com.github.gtexpert.blpc.api.party.IPartyProvider;
 import com.github.gtexpert.blpc.api.party.Party;
@@ -82,6 +83,13 @@ public class BQuPartyProvider implements IPartyProvider {
     }
 
     @Override
+    @Nullable
+    public String getEffectivePartyName(UUID playerUUID) {
+        Party party = getEffectiveParty(playerUUID);
+        return party != null ? party.getName() : null;
+    }
+
+    @Override
     public List<UUID> getPartyMembers(UUID playerUUID) {
         DBEntry<IParty> entry = PartyManager.INSTANCE.getParty(playerUUID);
         if (entry != null) return new ArrayList<>(entry.getValue().getMembers());
@@ -121,7 +129,12 @@ public class BQuPartyProvider implements IPartyProvider {
         DBEntry<IParty> entry = PartyManager.INSTANCE.getParty(playerUUID);
         if (entry != null && isLinked(entry)) return buildMergedParty(entry);
         Party self = fallback.getEffectiveParty(playerUUID);
-        if (self == null || self.getMemberUUIDs().stream().noneMatch(this::isLinkedParty)) return self;
+        return self == null ? null : withoutLinkedMembers(self);
+    }
+
+    /** The self-managed record minus members who now belong to a linked BQu party. */
+    private Party withoutLinkedMembers(Party self) {
+        if (self.getMemberUUIDs().stream().noneMatch(this::isLinkedParty)) return self;
         Party effective = new Party(self.getPartyId(), self.getName(), self.getCreatedAt());
         effective.copySettingsFrom(self);
         self.getMembers().forEach((member, role) -> {
@@ -159,12 +172,30 @@ public class BQuPartyProvider implements IPartyProvider {
 
     @Override
     public List<Party> getAllParties() {
-        return fallback.getAllParties();
+        List<Party> parties = new ArrayList<>();
+        for (Party self : fallback.getAllParties()) {
+            Party rest = withoutLinkedMembers(self);
+            // An empty record that lost nobody (e.g. an ownerless server party) stays listed.
+            if (rest == self || !rest.getMembers().isEmpty()) parties.add(rest);
+        }
+        for (DBEntry<IParty> entry : PartyManager.INSTANCE.getEntries()) {
+            if (isLinked(entry)) parties.add(buildMergedParty(entry));
+        }
+        return parties;
     }
 
     @Override
     public List<Party> pendingInvitesFor(UUID playerUUID) {
-        return fallback.pendingInvitesFor(playerUUID);
+        List<Party> parties = new ArrayList<>(fallback.pendingInvitesFor(playerUUID));
+        for (Map.Entry<Integer, Long> invite : PartyInvitations.INSTANCE.getPartyInvites(playerUUID)) {
+            if (invite.getValue() <= System.currentTimeMillis()) continue;
+            Party party = findById(Party.uuidFromIntId(invite.getKey()));
+            if (party != null) {
+                party.addInvite(playerUUID, invite.getValue());
+                parties.add(party);
+            }
+        }
+        return parties;
     }
 
     /**
@@ -295,6 +326,19 @@ public class BQuPartyProvider implements IPartyProvider {
     }
 
     @Override
+    public boolean renameByAdmin(Party party, String newName) {
+        int id = findBQuIntId(party.getPartyId());
+        if (id < 0) return fallback.renameByAdmin(party, newName);
+        for (DBEntry<IParty> entry : PartyManager.INSTANCE.getEntries()) {
+            if (entry.getID() != id || !isLinked(entry)) continue;
+            entry.getValue().getProperties().setProperty(NativeProps.NAME, newName);
+            NetPartySync.quickSync(id);
+            return true;
+        }
+        return false;
+    }
+
+    @Override
     public boolean invitePlayer(EntityPlayerMP inviter, String targetUsername) {
         UUID inviterId = QuestingAPI.getQuestingUUID(inviter);
         DBEntry<IParty> entry = PartyManager.INSTANCE.getParty(inviterId);
@@ -313,6 +357,9 @@ public class BQuPartyProvider implements IPartyProvider {
         UUID targetId = QuestingAPI.getQuestingUUID(target);
         if (entry.getValue().getStatus(targetId) != null) return false;
         if (PartyManager.INSTANCE.getParty(targetId) != null) return false;
+        Party backing = PartyManagerData.getInstance().getPartyByPlayer(targetId);
+        if (backing != null && backing != findBackingParty(buildMergedParty(entry), PartyManagerData.getInstance()))
+            return false;
 
         PartyInvitations.INSTANCE.postInvite(targetId, entry.getID(), 300000L);
         NetPartySync.sendSync(new EntityPlayerMP[] { target }, new int[] { entry.getID() });
@@ -321,18 +368,29 @@ public class BQuPartyProvider implements IPartyProvider {
 
     @Override
     public boolean acceptInvite(EntityPlayerMP player, UUID partyId) {
+        UUID playerId = QuestingAPI.getQuestingUUID(player);
         int bquId = findBQuIntId(partyId);
         if (bquId < 0) return fallback.acceptInvite(player, partyId);
+        if (PartyManager.INSTANCE.getParty(playerId) != null) return false;
         IParty party = PartyManager.INSTANCE.getValue(bquId);
         if (party == null) return fallback.acceptInvite(player, partyId);
 
-        UUID playerId = QuestingAPI.getQuestingUUID(player);
-        if (PartyManager.INSTANCE.getParty(playerId) != null) return false;
+        Party backing = PartyManagerData.getInstance().getPartyByPlayer(playerId);
+        Party target = findById(partyId);
+        if (target == null || (backing != null && backing != findBackingParty(target, PartyManagerData.getInstance())))
+            return false;
+        Party targetBacking = findBackingParty(target, PartyManagerData.getInstance());
 
+        if (PartyInvitations.INSTANCE.getPartyInvites(playerId).stream()
+                .noneMatch(invite -> invite.getKey() == bquId))
+            return false;
         boolean accepted = PartyInvitations.INSTANCE.acceptInvite(playerId, bquId);
         if (accepted) {
+            if (backing == null && targetBacking != null) {
+                PartyManagerData.getInstance().addMember(targetBacking.getPartyId(), playerId, PartyRole.MEMBER);
+            }
+            PartyManagerData.getInstance().setBQuLinked(playerId, true);
             NetPartySync.quickSync(bquId);
-            fallback.acceptInvite(player, partyId);
         }
         return accepted;
     }
@@ -357,14 +415,16 @@ public class BQuPartyProvider implements IPartyProvider {
         if (server == null) return false;
 
         IParty party = entry.getValue();
+        Party backing = findBackingParty(buildMergedParty(entry), PartyManagerData.getInstance());
+        UUID removedId;
         if (targetUsername.equals(actor.getName())) {
             if (party.getStatus(actorId) == EnumPartyStatus.OWNER) return false;
             if (party.getMembers().size() == 1) return disbandNative(entry.getID(), actor.world);
             party.kickUser(actorId);
+            removedId = actorId;
         } else {
-            EntityPlayerMP target = server.getPlayerList().getPlayerByUsername(targetUsername);
-            if (target == null) return false;
-            UUID targetId = QuestingAPI.getQuestingUUID(target);
+            UUID targetId = findMemberId(server, entry, targetUsername);
+            if (targetId == null) return false;
 
             EnumPartyStatus actorStatus = party.getStatus(actorId);
             EnumPartyStatus targetStatus = party.getStatus(targetId);
@@ -372,9 +432,131 @@ public class BQuPartyProvider implements IPartyProvider {
             if (!actor.canUseCommand(2, "") && actorStatus.ordinal() <= targetStatus.ordinal()) return false;
 
             party.kickUser(targetId);
+            removedId = targetId;
+        }
+
+        PartyManagerData data = PartyManagerData.getInstance();
+        if (backing != null && data.getPartyByPlayer(removedId) == backing) {
+            data.removeMember(backing.getPartyId(), removedId);
         }
 
         NetPartySync.quickSync(entry.getID());
+        return true;
+    }
+
+    /** Resolves a typed name to a member, online or not. */
+    @Nullable
+    private UUID findMemberId(MinecraftServer server, DBEntry<IParty> entry, String name) {
+        EntityPlayerMP online = server.getPlayerList().getPlayerByUsername(name);
+        return online != null ? QuestingAPI.getQuestingUUID(online) :
+                buildMergedParty(entry).findMemberByUsername(server, name);
+    }
+
+    @Override
+    public Party findById(UUID partyId) {
+        for (DBEntry<IParty> entry : PartyManager.INSTANCE.getEntries()) {
+            if (!isLinked(entry)) continue;
+            Party merged = buildMergedParty(entry);
+            if (merged.getPartyId().equals(partyId)) return merged;
+            Party backing = findBackingParty(merged, PartyManagerData.getInstance());
+            if (backing != null && backing.getPartyId().equals(partyId) && movedTo(backing, merged) && aliases(backing))
+                return merged;
+        }
+        return fallback.findById(partyId);
+    }
+
+    /** A record still listed with its own members keeps its id, except for the selected server party. */
+    private boolean aliases(Party backing) {
+        return backing.getPartyId().equals(PartyManagerData.getInstance().getServerPartyId()) ||
+                withoutLinkedMembers(backing).getMembers().isEmpty();
+    }
+
+    /** A single shared member is not enough: the backing record's owner (or everyone) must have moved. */
+    private static boolean movedTo(Party backing, Party linked) {
+        UUID owner = backing.getOwner();
+        return owner != null ? linked.isMember(owner) :
+                linked.getMemberUUIDs().containsAll(backing.getMemberUUIDs());
+    }
+
+    @Override
+    public boolean transferOwnership(Party party, UUID targetId) {
+        int id = findBQuIntId(party.getPartyId());
+        DBEntry<IParty> entry = id < 0 ? null : PartyManager.INSTANCE.getParty(targetId);
+        if (entry == null || entry.getID() != id || !isLinked(entry)) {
+            return fallback.transferOwnership(party, targetId);
+        }
+        IParty nativeParty = entry.getValue();
+        if (nativeParty.getStatus(targetId) == null) return false;
+        UUID oldOwner = party.getOwner();
+        PartyManagerData data = PartyManagerData.getInstance();
+        Party backing = findBackingParty(party, data);
+        Party targetBacking = data.getPartyByPlayer(targetId);
+        if (targetBacking != null && targetBacking != backing) return false;
+        if (oldOwner != null && !oldOwner.equals(targetId)) nativeParty.setStatus(oldOwner, EnumPartyStatus.ADMIN);
+        nativeParty.setStatus(targetId, EnumPartyStatus.OWNER);
+        if (nativeParty.getStatus(targetId) != EnumPartyStatus.OWNER) return false;
+        if (backing != null) {
+            if (!backing.isMember(targetId)) data.addMember(backing.getPartyId(), targetId, PartyRole.MEMBER);
+            data.setRole(backing.getPartyId(), targetId, PartyRole.OWNER);
+        }
+        data.setBQuLinked(targetId, true);
+        NetPartySync.quickSync(id);
+        return true;
+    }
+
+    @Override
+    public boolean addMemberByAdmin(Party party, UUID targetId) {
+        int id = findBQuIntId(party.getPartyId());
+        if (id < 0) return fallback.addMemberByAdmin(party, targetId);
+        if (PartyManager.INSTANCE.getParty(targetId) != null) return false;
+        for (DBEntry<IParty> entry : PartyManager.INSTANCE.getEntries()) {
+            if (entry.getID() != id || !isLinked(entry)) continue;
+            if (!party.canAddMember()) return false;
+            PartyManagerData data = PartyManagerData.getInstance();
+            Party backing = findBackingParty(party, data);
+            Party targetBacking = data.getPartyByPlayer(targetId);
+            if (targetBacking != null && targetBacking != backing) return false;
+            entry.getValue().setStatus(targetId, EnumPartyStatus.MEMBER);
+            if (entry.getValue().getStatus(targetId) == null) return false;
+            if (backing != null && targetBacking == null)
+                data.addMember(backing.getPartyId(), targetId, PartyRole.MEMBER);
+            data.setBQuLinked(targetId, true);
+            NetPartySync.quickSync(id);
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean kickMemberByAdmin(Party party, UUID targetId) {
+        int id = findBQuIntId(party.getPartyId());
+        if (id < 0) return fallback.kickMemberByAdmin(party, targetId);
+        for (DBEntry<IParty> entry : PartyManager.INSTANCE.getEntries()) {
+            if (entry.getID() != id || !isLinked(entry) ||
+                    entry.getValue().getStatus(targetId) == null ||
+                    entry.getValue().getStatus(targetId) == EnumPartyStatus.OWNER)
+                continue;
+            PartyManagerData data = PartyManagerData.getInstance();
+            Party backing = findBackingParty(party, data);
+            entry.getValue().kickUser(targetId);
+            if (entry.getValue().getStatus(targetId) != null) return false;
+            if (backing != null && data.getPartyByPlayer(targetId) == backing)
+                data.removeMember(backing.getPartyId(), targetId);
+            data.setBQuLinked(targetId, false);
+            NetPartySync.quickSync(id);
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean declineInvite(Party party, UUID playerId) {
+        int id = findBQuIntId(party.getPartyId());
+        if (id < 0) return fallback.declineInvite(party, playerId);
+        if (PartyInvitations.INSTANCE.getPartyInvites(playerId).stream()
+                .noneMatch(invite -> invite.getKey() == id && invite.getValue() > System.currentTimeMillis()))
+            return false;
+        PartyInvitations.INSTANCE.revokeInvites(playerId, id);
         return true;
     }
 
@@ -390,10 +572,8 @@ public class BQuPartyProvider implements IPartyProvider {
 
         MinecraftServer server = actor.getServer();
         if (server == null) return false;
-        EntityPlayerMP target = server.getPlayerList().getPlayerByUsername(targetUsername);
-        if (target == null) return false;
-        UUID targetId = QuestingAPI.getQuestingUUID(target);
-        if (entry.getValue().getStatus(targetId) == null) return false;
+        UUID targetId = findMemberId(server, entry, targetUsername);
+        if (targetId == null || entry.getValue().getStatus(targetId) == null) return false;
 
         EnumPartyStatus role;
         try {
@@ -402,7 +582,16 @@ public class BQuPartyProvider implements IPartyProvider {
             return false;
         }
 
+        PartyManagerData data = PartyManagerData.getInstance();
+        Party backing = isLinked(entry) ? findBackingParty(buildMergedParty(entry), data) : null;
         entry.getValue().setStatus(targetId, role);
+        // Unlinking keeps the BLPC record, so it has to follow every role BQu changed (incl. the old owner).
+        if (backing != null) {
+            for (UUID member : entry.getValue().getMembers()) {
+                if (data.getPartyByPlayer(member) == backing)
+                    data.setRole(backing.getPartyId(), member, mapRole(entry.getValue().getStatus(member)));
+            }
+        }
         NetPartySync.quickSync(entry.getID());
         return true;
     }
@@ -474,6 +663,21 @@ public class BQuPartyProvider implements IPartyProvider {
     }
 
     @Override
+    public Party getOrCreateSettingsParty(Party party) {
+        return getOrCreateBackingParty(party, PartyManagerData.getInstance());
+    }
+
+    static Party getOrCreateBackingParty(Party party, PartyManagerData data) {
+        Party backing = findBackingParty(party, data);
+        if (backing != null) return backing;
+        backing = new Party(party.getPartyId(), party.getName(), party.getCreatedAt());
+        backing.copySettingsFrom(party);
+        party.getMembers().forEach(backing::addMember);
+        data.addParty(backing);
+        return backing;
+    }
+
+    @Override
     public UUID getLegacyRelationId(Party party) {
         Party backing = getSettingsParty(party);
         return backing == null ? party.getPartyId() : backing.getPartyId();
@@ -518,6 +722,16 @@ public class BQuPartyProvider implements IPartyProvider {
             if (!isLinked(entry)) continue;
 
             Party party = buildMergedParty(entry);
+            MinecraftServer server = FMLCommonHandler.instance()
+                    .getMinecraftServerInstance();
+            if (server != null) {
+                for (EntityPlayerMP player : server.getPlayerList().getPlayers()) {
+                    UUID playerId = QuestingAPI.getQuestingUUID(player);
+                    for (Map.Entry<Integer, Long> invite : PartyInvitations.INSTANCE.getPartyInvites(playerId)) {
+                        if (invite.getKey() == entry.getID()) party.addInvite(playerId, invite.getValue());
+                    }
+                }
+            }
             bquMembers.addAll(bqParty.getMembers());
             visibleParties.put(party.getPartyId(), party);
             UUID legacyId = getLegacyRelationId(party);

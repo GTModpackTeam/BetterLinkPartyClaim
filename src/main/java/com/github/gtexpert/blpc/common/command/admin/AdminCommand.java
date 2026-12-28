@@ -11,6 +11,8 @@ public class AdminCommand extends CommandTreeBase {
         addSubcommand(new MoveOwnerCommand());
         addSubcommand(new KickCommand());
         addSubcommand(new DisbandCommand());
+        addSubcommand(new AddCommand());
+        addSubcommand(new RenameCommand());
     }
 
     @Override
@@ -20,7 +22,7 @@ public class AdminCommand extends CommandTreeBase {
 
     @Override
     public @NotNull String getUsage(@NotNull ICommandSender sender) {
-        return "/blpc admin <move-owner|kick|disband>";
+        return "/blpc admin <move-owner|kick|disband|add|rename>";
     }
 
     @Override

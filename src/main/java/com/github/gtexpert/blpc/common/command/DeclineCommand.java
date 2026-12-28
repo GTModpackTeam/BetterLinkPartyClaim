@@ -33,16 +33,15 @@ public class DeclineCommand extends PlayerCommand {
     @Override
     public void execute(@NotNull MinecraftServer server, @NotNull ICommandSender sender,
                         String @NotNull [] args) throws CommandException {
-        if (args.length != 1) {
+        if (args.length < 1) {
             throw new CommandException("/blpc decline <partyName>");
         }
         EntityPlayerMP player = getCommandSenderAsPlayer(sender);
-        Party party = BLPCCommandHelper.requirePartyByName(args[0]);
-        if (!party.hasInvite(player.getUniqueID())) {
-            throw new CommandException("No pending invite from party: " + args[0]);
+        Party party = BLPCCommandHelper.requirePartyByName(String.join(" ", args));
+        if (!PartyProviderRegistry.get().declineInvite(party, player.getUniqueID())) {
+            throw new CommandException("No pending invite from party: " + String.join(" ", args));
         }
 
-        party.removeInvite(player.getUniqueID());
         PartyProviderRegistry.get().syncToAll();
         BLPCSaveHandler.INSTANCE.markDirty();
         sender.sendMessage(new TextComponentTranslation("command.blpc.decline.success", party.getName()));
@@ -52,12 +51,10 @@ public class DeclineCommand extends PlayerCommand {
     public @NotNull List<String> getTabCompletions(@NotNull MinecraftServer server,
                                                    @NotNull ICommandSender sender,
                                                    String @NotNull [] args, @Nullable BlockPos targetPos) {
-        if (args.length == 1 && sender instanceof EntityPlayerMP player) {
-            List<String> names = BLPCCommandHelper.pendingInvitesFor(player.getUniqueID()).stream()
-                    .map(Party::getName)
-                    .collect(Collectors.toList());
-            return getListOfStringsMatchingLastWord(args, names);
-        }
-        return Collections.emptyList();
+        if (!(sender instanceof EntityPlayerMP player)) return Collections.emptyList();
+        List<String> names = BLPCCommandHelper.pendingInvitesFor(player.getUniqueID()).stream()
+                .map(Party::getName)
+                .collect(Collectors.toList());
+        return getListOfStringsMatchingLastWord(args, BLPCCommandHelper.nextNameWords(args, names));
     }
 }

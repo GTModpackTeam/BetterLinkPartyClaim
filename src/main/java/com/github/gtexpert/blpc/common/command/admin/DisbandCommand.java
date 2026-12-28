@@ -1,7 +1,6 @@
 package com.github.gtexpert.blpc.common.command.admin;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -35,10 +34,10 @@ public class DisbandCommand extends AdminSubCommand {
     @Override
     public void execute(@NotNull MinecraftServer server, @NotNull ICommandSender sender,
                         String @NotNull [] args) throws CommandException {
-        if (args.length != 1) {
+        if (args.length < 1) {
             throw new CommandException("/blpc admin disband <partyName>");
         }
-        Party party = BLPCCommandHelper.requirePartyByName(args[0]);
+        Party party = BLPCCommandHelper.requirePartyByName(String.join(" ", args));
 
         String partyName = party.getName();
         List<UUID> members = new ArrayList<>(party.getMemberUUIDs());
@@ -55,9 +54,7 @@ public class DisbandCommand extends AdminSubCommand {
     public @NotNull List<String> getTabCompletions(@NotNull MinecraftServer server,
                                                    @NotNull ICommandSender sender,
                                                    String @NotNull [] args, @Nullable BlockPos targetPos) {
-        if (args.length == 1) {
-            return getListOfStringsMatchingLastWord(args, BLPCCommandHelper.allPartyNames());
-        }
-        return Collections.emptyList();
+        return getListOfStringsMatchingLastWord(args,
+                BLPCCommandHelper.nextNameWords(args, BLPCCommandHelper.allPartyNames()));
     }
 }

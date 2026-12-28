@@ -1,12 +1,11 @@
 package com.github.gtexpert.blpc.common.command.admin;
 
-import java.util.Collections;
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 
 import net.minecraft.command.CommandException;
 import net.minecraft.command.ICommandSender;
-import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.TextComponentTranslation;
@@ -19,7 +18,6 @@ import com.github.gtexpert.blpc.api.party.PartyProviderRegistry;
 import com.github.gtexpert.blpc.api.party.PartyRole;
 import com.github.gtexpert.blpc.common.BLPCSaveHandler;
 import com.github.gtexpert.blpc.common.command.BLPCCommandHelper;
-import com.github.gtexpert.blpc.common.party.PartyManagerData;
 
 public class MoveOwnerCommand extends AdminSubCommand {
 
@@ -36,47 +34,42 @@ public class MoveOwnerCommand extends AdminSubCommand {
     @Override
     public void execute(@NotNull MinecraftServer server, @NotNull ICommandSender sender,
                         String @NotNull [] args) throws CommandException {
-        if (args.length != 2) {
+        if (args.length < 2) {
             throw new CommandException("/blpc admin move-owner <partyName> <newOwner>");
         }
 
-        Party party = BLPCCommandHelper.requirePartyByName(args[0]);
+        Party party = BLPCCommandHelper.requirePartyByName(String.join(" ", Arrays.copyOf(args, args.length - 1)));
 
-        EntityPlayerMP newOwner = server.getPlayerList().getPlayerByUsername(args[1]);
-        if (newOwner == null) {
-            throw new CommandException("Owner player not found: " + args[1]);
+        var targetId = party.findMemberByUsername(server, args[args.length - 1]);
+        if (targetId == null) {
+            var profile = server.getPlayerProfileCache().getGameProfileForUsername(args[args.length - 1]);
+            if (profile != null && party.isMember(profile.getId())) targetId = profile.getId();
+        }
+        if (targetId == null) {
+            throw new CommandException("Owner player not found: " + args[args.length - 1]);
         }
 
-        if (!party.isMember(newOwner.getUniqueID())) {
-            throw new CommandException("Player is not a member of this party");
+        if (!PartyProviderRegistry.get().transferOwnership(party, targetId)) {
+            throw new CommandException("Could not transfer party ownership");
         }
-
-        PartyManagerData.getInstance().setRole(party.getPartyId(), newOwner.getUniqueID(), PartyRole.OWNER);
         PartyProviderRegistry.get().syncToAll();
         BLPCSaveHandler.INSTANCE.markDirty();
         sender.sendMessage(
-                new TextComponentTranslation("command.blpc.move_owner.success", party.getName(), newOwner.getName()));
+                new TextComponentTranslation("command.blpc.move_owner.success", party.getName(),
+                        args[args.length - 1]));
     }
 
     @Override
     public @NotNull List<String> getTabCompletions(@NotNull MinecraftServer server,
                                                    @NotNull ICommandSender sender,
                                                    String @NotNull [] args, @Nullable BlockPos targetPos) {
-        if (args.length == 1) {
-            return getListOfStringsMatchingLastWord(args, BLPCCommandHelper.allPartyNames());
-        }
-        if (args.length == 2) {
-            Party party = BLPCCommandHelper.findPartyByName(args[0]);
-            if (party != null) {
-                List<String> memberNames = party.getMembers().keySet().stream()
-                        .map(uuid -> server.getPlayerList().getPlayerByUUID(uuid))
-                        .filter(p -> p != null && party.getRole(p.getUniqueID()) != PartyRole.OWNER)
-                        .map(EntityPlayerMP::getName)
-                        .collect(Collectors.toList());
-                return getListOfStringsMatchingLastWord(args, memberNames);
-            }
-            return getListOfStringsMatchingLastWord(args, server.getOnlinePlayerNames());
-        }
-        return Collections.emptyList();
+        return getListOfStringsMatchingLastWord(args, BLPCCommandHelper.partyThenPlayer(args,
+                party -> party.getMembers().keySet().stream()
+                        .filter(uuid -> party.getRole(uuid) != PartyRole.OWNER)
+                        // Omit the UUID-prefix fallback: execute() cannot resolve it.
+                        .filter(uuid -> !uuid.toString().startsWith(
+                                BLPCCommandHelper.resolveName(server, party, uuid)))
+                        .map(uuid -> BLPCCommandHelper.resolveName(server, party, uuid))
+                        .collect(Collectors.toList())));
     }
 }

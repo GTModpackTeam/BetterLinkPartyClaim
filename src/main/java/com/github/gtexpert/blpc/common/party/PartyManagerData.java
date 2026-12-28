@@ -11,6 +11,7 @@ import net.minecraftforge.common.util.Constants;
 
 import com.github.gtexpert.blpc.api.party.Party;
 import com.github.gtexpert.blpc.api.party.PartyRole;
+import com.github.gtexpert.blpc.common.ModConfig;
 import com.github.gtexpert.blpc.common.network.message.PartyAction;
 
 /**
@@ -36,6 +37,8 @@ public class PartyManagerData {
     /** Player UUID → party ID reverse index for O(1) lookup. */
     private final Map<UUID, UUID> playerToPartyId = new ConcurrentHashMap<>();
     private boolean migrated;
+    @Nullable
+    private UUID serverPartyId;
     private final Set<UUID> bquLinkedPlayers = Collections.newSetFromMap(new ConcurrentHashMap<>());
 
     public static synchronized PartyManagerData getInstance() {
@@ -152,6 +155,7 @@ public class PartyManagerData {
             unregisterAllMembers(party);
         }
         parties.remove(partyId);
+        if (partyId.equals(serverPartyId)) serverPartyId = null;
     }
 
     @Nullable
@@ -182,6 +186,21 @@ public class PartyManagerData {
         this.migrated = migrated;
     }
 
+    @Nullable
+    public UUID getServerPartyId() {
+        return serverPartyId;
+    }
+
+    public void setServerPartyId(UUID serverPartyId) {
+        this.serverPartyId = serverPartyId;
+    }
+
+    public void preserveConfiguredServerParty(UUID partyId, String oldName) {
+        if (serverPartyId == null && ModConfig.serverParty.enabled &&
+                oldName.equals(ModConfig.serverParty.name))
+            serverPartyId = partyId;
+    }
+
     public boolean isBQuLinked(UUID playerUUID) {
         return bquLinkedPlayers.contains(playerUUID);
     }
@@ -202,6 +221,7 @@ public class PartyManagerData {
 
     public void readConfigNBT(NBTTagCompound nbt) {
         migrated = nbt.getBoolean("migrated");
+        serverPartyId = nbt.hasUniqueId("serverPartyId") ? nbt.getUniqueId("serverPartyId") : null;
         bquLinkedPlayers.clear();
         playerToPartyId.clear();
         NBTTagList linkedList = nbt.getTagList("bquLinked", Constants.NBT.TAG_COMPOUND);
@@ -216,6 +236,7 @@ public class PartyManagerData {
 
     public void writeConfigNBT(NBTTagCompound nbt) {
         nbt.setBoolean("migrated", migrated);
+        if (serverPartyId != null) nbt.setUniqueId("serverPartyId", serverPartyId);
         nbt.setTag("bquLinked", serializeBQuLinked());
     }
 

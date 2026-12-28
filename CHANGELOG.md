@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * * *
 
+## [0.21.0]
+
+### Added
+
+- **Server party and party management commands**
+    - Operators can use `/blpc server <partyName>` to designate an existing party as the Server party, and `/blpc admin rename <partyName> <newName>` to rename a party (quote names containing spaces). The Server party selection is saved by ID, so it survives a rename.
+    - `/blpc admin add <partyName> <player>` adds a player to a party. Linked BetterQuesting parties are supported.
+- **Kick confirmation**
+    - Kicking a member from the party screen now requires confirmation.
+
+### Changed
+
+- **More informative party commands**
+    - Party names containing spaces can be entered in commands, and ownership transfer completion includes offline members.
+    - `/blpc list` includes linked BetterQuesting parties, and `/blpc here` shows the claim owner's current party name.
+
+### Fixed
+
+- **Server party membership**
+    - Initial owner and moderator registration now updates the member lookup correctly. Auto-join no longer overwrites an existing party membership, and kicked members can rejoin when permitted.
+    - Auto-join adds players to the linked BetterQuesting party when the Server party is linked, and disbanding the Server party clears the saved selection.
+- **BetterQuesting party management**
+    - Fixed invitation handling, ownership transfers, and administrative member changes for linked parties.
+    - Party settings such as Free to Join now persist when a linked BetterQuesting party has no existing BLPC settings record.
+- **Command feedback**
+    - `/blpc claims` now shows individual limits when shared limits are disabled, and owners receive more useful guidance when they cannot leave.
+    - Tab completion works with party names containing spaces, and administratively kicked players no longer keep the party's shared waypoints on screen.
+
+* * *
+
 ## [0.20.0]
 
 ### Added

@@ -1,6 +1,6 @@
 package com.github.gtexpert.blpc.common.command.admin;
 
-import java.util.Collections;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -11,10 +11,12 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.TextComponentTranslation;
+import net.minecraftforge.common.MinecraftForge;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import com.github.gtexpert.blpc.api.event.PartyEvent;
 import com.github.gtexpert.blpc.api.party.Party;
 import com.github.gtexpert.blpc.api.party.PartyProviderRegistry;
 import com.github.gtexpert.blpc.api.party.PartyRole;
@@ -23,7 +25,6 @@ import com.github.gtexpert.blpc.common.chunk.ChunkManagerData;
 import com.github.gtexpert.blpc.common.command.BLPCCommandHelper;
 import com.github.gtexpert.blpc.common.network.ModNetwork;
 import com.github.gtexpert.blpc.common.network.message.ClientNotify;
-import com.github.gtexpert.blpc.common.party.PartyManagerData;
 
 public class KickCommand extends AdminSubCommand {
 
@@ -40,25 +41,28 @@ public class KickCommand extends AdminSubCommand {
     @Override
     public void execute(@NotNull MinecraftServer server, @NotNull ICommandSender sender,
                         String @NotNull [] args) throws CommandException {
-        if (args.length != 2) {
+        if (args.length < 2) {
             throw new CommandException("/blpc admin kick <partyName> <player>");
         }
-        Party party = BLPCCommandHelper.requirePartyByName(args[0]);
+        Party party = BLPCCommandHelper.requirePartyByName(String.join(" ", Arrays.copyOf(args, args.length - 1)));
 
-        UUID targetUUID = resolveMemberUUID(server, party, args[1]);
+        UUID targetUUID = resolveMemberUUID(server, party, args[args.length - 1]);
         if (targetUUID == null) {
-            throw new CommandException("Player is not a member of this party: " + args[1]);
+            throw new CommandException("Player is not a member of this party: " + args[args.length - 1]);
         }
         if (party.getRole(targetUUID) == PartyRole.OWNER) {
             throw new CommandException("Cannot kick the party owner. Use /blpc admin move-owner first.");
         }
 
         String targetName = BLPCCommandHelper.resolveName(server, party, targetUUID);
+        if (!PartyProviderRegistry.get().kickMemberByAdmin(party, targetUUID)) {
+            throw new CommandException("command.blpc.kick.failed");
+        }
         ChunkManagerData.getInstance().releaseAllClaims(targetUUID, sender.getEntityWorld());
-        PartyManagerData.getInstance().removeMember(party.getPartyId(), targetUUID);
-        PartyManagerData.getInstance().setBQuLinked(targetUUID, false);
         PartyProviderRegistry.get().syncToAll();
         BLPCSaveHandler.INSTANCE.markDirty();
+        MinecraftForge.EVENT_BUS
+                .post(new PartyEvent.Post.MemberLeft(party.getPartyId(), party.getName(), targetUUID, true));
 
         EntityPlayerMP target = server.getPlayerList().getPlayerByUUID(targetUUID);
         if (target != null) {
@@ -74,20 +78,11 @@ public class KickCommand extends AdminSubCommand {
     public @NotNull List<String> getTabCompletions(@NotNull MinecraftServer server,
                                                    @NotNull ICommandSender sender,
                                                    String @NotNull [] args, @Nullable BlockPos targetPos) {
-        if (args.length == 1) {
-            return getListOfStringsMatchingLastWord(args, BLPCCommandHelper.allPartyNames());
-        }
-        if (args.length == 2) {
-            Party party = BLPCCommandHelper.findPartyByName(args[0]);
-            if (party != null) {
-                List<String> names = party.getMembers().keySet().stream()
+        return getListOfStringsMatchingLastWord(args, BLPCCommandHelper.partyThenPlayer(args,
+                party -> party.getMembers().keySet().stream()
                         .filter(uuid -> party.getRole(uuid) != PartyRole.OWNER)
                         .map(uuid -> BLPCCommandHelper.resolveName(server, party, uuid))
-                        .collect(Collectors.toList());
-                return getListOfStringsMatchingLastWord(args, names);
-            }
-        }
-        return Collections.emptyList();
+                        .collect(Collectors.toList())));
     }
 
     /**

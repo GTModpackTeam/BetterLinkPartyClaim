@@ -34,9 +34,8 @@ public class LeaveCommand extends PlayerCommand {
         if (party == null) {
             throw new CommandException("You are not in a party.");
         }
-        if (party.getRole(player.getUniqueID()) == PartyRole.OWNER && party.getMembers().size() > 1) {
-            throw new CommandException(
-                    "Owners cannot leave while members remain. Transfer ownership first with /blpc admin move-owner, or /blpc admin disband.");
+        if (party.getRole(player.getUniqueID()) == PartyRole.OWNER) {
+            throw new CommandException("command.blpc.leave.owner");
         }
 
         String partyName = party.getName();

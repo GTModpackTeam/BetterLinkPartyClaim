@@ -1,7 +1,12 @@
 package com.github.gtexpert.blpc.common.command;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import javax.annotation.Nullable;
 
@@ -41,6 +46,29 @@ public final class BLPCCommandHelper {
 
     public static List<String> allPartyNames() {
         return PartyQueryUtil.allPartyNames();
+    }
+
+    /**
+     * Words that continue the party name typed across {@code args}. Minecraft's completion only
+     * replaces the last word, so multi-word names are offered one word at a time.
+     */
+    public static List<String> nextNameWords(String[] args, Collection<String> names) {
+        String typed = String.join(" ", args);
+        return names.stream()
+                .filter(name -> name.regionMatches(true, 0, typed, 0, typed.length()))
+                .map(name -> name.split(" ", -1)[args.length - 1])
+                .distinct()
+                .collect(Collectors.toList());
+    }
+
+    /** Completion for {@code <partyName> <player>}: more name words, plus players once a name is complete. */
+    public static List<String> partyThenPlayer(String[] args, Function<Party, List<String>> players) {
+        List<String> result = new ArrayList<>(nextNameWords(args, allPartyNames()));
+        if (args.length > 1) {
+            Party party = findPartyByName(String.join(" ", Arrays.copyOf(args, args.length - 1)));
+            if (party != null) result.addAll(players.apply(party));
+        }
+        return result;
     }
 
     /** Returns parties that have a pending invite for the given player. */
