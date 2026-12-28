@@ -1,6 +1,5 @@
 package com.github.gtexpert.blpc.common.command.admin;
 
-import java.util.Collections;
 import java.util.List;
 
 import net.minecraft.command.CommandException;
@@ -13,6 +12,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import com.github.gtexpert.blpc.api.party.Party;
+import com.github.gtexpert.blpc.api.party.PartyProviderRegistry;
 import com.github.gtexpert.blpc.common.BLPCSaveHandler;
 import com.github.gtexpert.blpc.common.command.BLPCCommandHelper;
 import com.github.gtexpert.blpc.common.party.PartyManagerData;
@@ -34,7 +34,9 @@ public class ServerPartyCommand extends AdminSubCommand {
                         String @NotNull [] args) throws CommandException {
         if (args.length < 1) throw new CommandException(getUsage(sender));
         Party party = BLPCCommandHelper.requirePartyByName(String.join(" ", args));
-        PartyManagerData.getInstance().setServerPartyId(party.getPartyId());
+        // The BLPC record id survives BQu link and unlink; a native id does not.
+        PartyManagerData.getInstance()
+                .setServerPartyId(PartyProviderRegistry.get().getOrCreateSettingsParty(party).getPartyId());
         BLPCSaveHandler.INSTANCE.markDirty();
         sender.sendMessage(new TextComponentTranslation("command.blpc.server.success", party.getName()));
     }
@@ -42,7 +44,7 @@ public class ServerPartyCommand extends AdminSubCommand {
     @Override
     public @NotNull List<String> getTabCompletions(@NotNull MinecraftServer server, @NotNull ICommandSender sender,
                                                    String @NotNull [] args, @Nullable BlockPos pos) {
-        return args.length == 1 ? getListOfStringsMatchingLastWord(args, BLPCCommandHelper.allPartyNames()) :
-                Collections.emptyList();
+        return getListOfStringsMatchingLastWord(args,
+                BLPCCommandHelper.nextNameWords(args, BLPCCommandHelper.allPartyNames()));
     }
 }

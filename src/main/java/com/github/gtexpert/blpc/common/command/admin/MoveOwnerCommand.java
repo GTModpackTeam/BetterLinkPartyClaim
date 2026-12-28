@@ -1,7 +1,6 @@
 package com.github.gtexpert.blpc.common.command.admin;
 
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -64,20 +63,13 @@ public class MoveOwnerCommand extends AdminSubCommand {
     public @NotNull List<String> getTabCompletions(@NotNull MinecraftServer server,
                                                    @NotNull ICommandSender sender,
                                                    String @NotNull [] args, @Nullable BlockPos targetPos) {
-        if (args.length == 1) {
-            return getListOfStringsMatchingLastWord(args, BLPCCommandHelper.allPartyNames());
-        }
-        if (args.length == 2) {
-            Party party = BLPCCommandHelper.findPartyByName(args[0]);
-            if (party != null) {
-                List<String> memberNames = party.getMembers().keySet().stream()
+        return getListOfStringsMatchingLastWord(args, BLPCCommandHelper.partyThenPlayer(args,
+                party -> party.getMembers().keySet().stream()
                         .filter(uuid -> party.getRole(uuid) != PartyRole.OWNER)
+                        // Omit the UUID-prefix fallback: execute() cannot resolve it.
+                        .filter(uuid -> !uuid.toString().startsWith(
+                                BLPCCommandHelper.resolveName(server, party, uuid)))
                         .map(uuid -> BLPCCommandHelper.resolveName(server, party, uuid))
-                        .collect(Collectors.toList());
-                return getListOfStringsMatchingLastWord(args, memberNames);
-            }
-            return getListOfStringsMatchingLastWord(args, server.getOnlinePlayerNames());
-        }
-        return Collections.emptyList();
+                        .collect(Collectors.toList())));
     }
 }

@@ -1,8 +1,10 @@
 package com.github.gtexpert.blpc.common.command.admin;
 
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import net.minecraft.command.CommandException;
 import net.minecraft.command.ICommandSender;
@@ -22,6 +24,9 @@ import com.github.gtexpert.blpc.common.party.PartyManagerData;
 
 public class RenameCommand extends AdminSubCommand {
 
+    private static final Pattern NAMES = Pattern
+            .compile("(?:\"([^\"]+)\"|([^\\s\"]+))\\s+(?:\"([^\"]+)\"|([^\\s\"]+))");
+
     @Override
     public @NotNull String getName() {
         return "rename";
@@ -29,25 +34,28 @@ public class RenameCommand extends AdminSubCommand {
 
     @Override
     public @NotNull String getUsage(@NotNull ICommandSender sender) {
-        return "/blpc admin rename <partyName> <newName>";
+        return "/blpc admin rename <partyName> <newName> (quote names containing spaces)";
     }
 
     @Override
     public void execute(@NotNull MinecraftServer server, @NotNull ICommandSender sender,
                         String @NotNull [] args) throws CommandException {
-        if (args.length < 2) throw new CommandException(getUsage(sender));
-        Party party = BLPCCommandHelper.requirePartyByName(String.join(" ", Arrays.copyOf(args, args.length - 1)));
-        String newName = args[args.length - 1].trim();
+        String[] names = parseNames(String.join(" ", args));
+        if (names == null) throw new CommandException(getUsage(sender));
+        Party party = BLPCCommandHelper.requirePartyByName(names[0]);
+        String newName = names[1].trim();
         if (newName.isEmpty() || newName.length() > 32) throw new CommandException("command.blpc.rename.invalid");
         IPartyProvider provider = PartyProviderRegistry.get();
         Party existing = provider.findByName(newName);
-        if (existing != null && !existing.getPartyId().equals(party.getPartyId())) {
+        // A linked party's own BLPC record may still carry an earlier name.
+        if (existing != null && !existing.getPartyId().equals(party.getPartyId()) &&
+                !existing.getPartyId().equals(provider.getLegacyRelationId(party))) {
             throw new CommandException("command.blpc.rename.duplicate", newName);
         }
         String oldName = party.getName();
         PartyManagerData data = PartyManagerData.getInstance();
         if (!provider.renameByAdmin(party, newName)) throw new CommandException("command.blpc.rename.failed");
-        data.preserveConfiguredServerParty(party.getPartyId(), oldName);
+        data.preserveConfiguredServerParty(provider.getLegacyRelationId(party), oldName);
         BLPCSaveHandler.INSTANCE.markDirty();
         provider.syncToAll();
         sender.sendMessage(new TextComponentTranslation("command.blpc.rename.success", oldName, newName));
@@ -56,7 +64,17 @@ public class RenameCommand extends AdminSubCommand {
     @Override
     public @NotNull List<String> getTabCompletions(@NotNull MinecraftServer server, @NotNull ICommandSender sender,
                                                    String @NotNull [] args, @Nullable BlockPos pos) {
-        return args.length == 1 ? getListOfStringsMatchingLastWord(args, BLPCCommandHelper.allPartyNames()) :
-                Collections.emptyList();
+        if (args.length != 1) return Collections.emptyList();
+        return getListOfStringsMatchingLastWord(args, BLPCCommandHelper.allPartyNames().stream()
+                .map(name -> name.contains(" ") ? '"' + name + '"' : name)
+                .collect(Collectors.toList()));
+    }
+
+    /** Splits {@code old new}, either side optionally quoted; {@code null} if the boundary is ambiguous. */
+    static String[] parseNames(String input) {
+        Matcher m = NAMES.matcher(input.trim());
+        if (!m.matches()) return null;
+        return new String[] { m.group(1) != null ? m.group(1) : m.group(2),
+                m.group(3) != null ? m.group(3) : m.group(4) };
     }
 }

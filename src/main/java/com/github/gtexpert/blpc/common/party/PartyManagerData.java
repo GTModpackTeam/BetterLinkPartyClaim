@@ -155,6 +155,7 @@ public class PartyManagerData {
             unregisterAllMembers(party);
         }
         parties.remove(partyId);
+        if (partyId.equals(serverPartyId)) serverPartyId = null;
     }
 
     @Nullable

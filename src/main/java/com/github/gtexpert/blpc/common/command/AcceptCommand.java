@@ -43,7 +43,7 @@ public class AcceptCommand extends PlayerCommand {
         Party party = BLPCCommandHelper.requirePartyByName(String.join(" ", args));
         if (BLPCCommandHelper.pendingInvitesFor(player.getUniqueID()).stream()
                 .noneMatch(invite -> invite.getPartyId().equals(party.getPartyId()))) {
-            throw new CommandException("No pending invite from party: " + args[0]);
+            throw new CommandException("No pending invite from party: " + String.join(" ", args));
         }
         if (BLPCCommandHelper.resolveParty(player) != null) {
             throw new CommandException("You are already in a party. Leave first with /blpc leave.");
@@ -69,12 +69,10 @@ public class AcceptCommand extends PlayerCommand {
     public @NotNull List<String> getTabCompletions(@NotNull MinecraftServer server,
                                                    @NotNull ICommandSender sender,
                                                    String @NotNull [] args, @Nullable BlockPos targetPos) {
-        if (args.length == 1 && sender instanceof EntityPlayerMP player) {
-            List<String> names = BLPCCommandHelper.pendingInvitesFor(player.getUniqueID()).stream()
-                    .map(Party::getName)
-                    .collect(Collectors.toList());
-            return getListOfStringsMatchingLastWord(args, names);
-        }
-        return Collections.emptyList();
+        if (!(sender instanceof EntityPlayerMP player)) return Collections.emptyList();
+        List<String> names = BLPCCommandHelper.pendingInvitesFor(player.getUniqueID()).stream()
+                .map(Party::getName)
+                .collect(Collectors.toList());
+        return getListOfStringsMatchingLastWord(args, BLPCCommandHelper.nextNameWords(args, names));
     }
 }

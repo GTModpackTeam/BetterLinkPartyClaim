@@ -1,7 +1,6 @@
 package com.github.gtexpert.blpc.common.command.admin;
 
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -12,10 +11,12 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.TextComponentTranslation;
+import net.minecraftforge.common.MinecraftForge;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import com.github.gtexpert.blpc.api.event.PartyEvent;
 import com.github.gtexpert.blpc.api.party.Party;
 import com.github.gtexpert.blpc.api.party.PartyProviderRegistry;
 import com.github.gtexpert.blpc.api.party.PartyRole;
@@ -60,6 +61,8 @@ public class KickCommand extends AdminSubCommand {
         ChunkManagerData.getInstance().releaseAllClaims(targetUUID, sender.getEntityWorld());
         PartyProviderRegistry.get().syncToAll();
         BLPCSaveHandler.INSTANCE.markDirty();
+        MinecraftForge.EVENT_BUS
+                .post(new PartyEvent.Post.MemberLeft(party.getPartyId(), party.getName(), targetUUID, true));
 
         EntityPlayerMP target = server.getPlayerList().getPlayerByUUID(targetUUID);
         if (target != null) {
@@ -75,20 +78,11 @@ public class KickCommand extends AdminSubCommand {
     public @NotNull List<String> getTabCompletions(@NotNull MinecraftServer server,
                                                    @NotNull ICommandSender sender,
                                                    String @NotNull [] args, @Nullable BlockPos targetPos) {
-        if (args.length == 1) {
-            return getListOfStringsMatchingLastWord(args, BLPCCommandHelper.allPartyNames());
-        }
-        if (args.length == 2) {
-            Party party = BLPCCommandHelper.findPartyByName(args[0]);
-            if (party != null) {
-                List<String> names = party.getMembers().keySet().stream()
+        return getListOfStringsMatchingLastWord(args, BLPCCommandHelper.partyThenPlayer(args,
+                party -> party.getMembers().keySet().stream()
                         .filter(uuid -> party.getRole(uuid) != PartyRole.OWNER)
                         .map(uuid -> BLPCCommandHelper.resolveName(server, party, uuid))
-                        .collect(Collectors.toList());
-                return getListOfStringsMatchingLastWord(args, names);
-            }
-        }
-        return Collections.emptyList();
+                        .collect(Collectors.toList())));
     }
 
     /**

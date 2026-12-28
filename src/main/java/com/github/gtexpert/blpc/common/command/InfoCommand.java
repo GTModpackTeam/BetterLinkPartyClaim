@@ -1,6 +1,5 @@
 package com.github.gtexpert.blpc.common.command;
 
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -63,10 +62,8 @@ public class InfoCommand extends PlayerCommand {
     public @NotNull List<String> getTabCompletions(@NotNull MinecraftServer server,
                                                    @NotNull ICommandSender sender,
                                                    String @NotNull [] args, @Nullable BlockPos targetPos) {
-        if (args.length == 1) {
-            return getListOfStringsMatchingLastWord(args, BLPCCommandHelper.allPartyNames());
-        }
-        return Collections.emptyList();
+        return getListOfStringsMatchingLastWord(args,
+                BLPCCommandHelper.nextNameWords(args, BLPCCommandHelper.allPartyNames()));
     }
 
     private static int countClaims(Party party) {

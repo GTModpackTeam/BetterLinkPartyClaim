@@ -291,7 +291,8 @@ public class PartyAction implements IMessage {
             if (party == null) return false;
             String oldName = party.getName();
             if (!c.activeProvider.renameParty(c.player, newName)) return false;
-            PartyManagerData.getInstance().preserveConfiguredServerParty(party.getPartyId(), oldName);
+            PartyManagerData.getInstance().preserveConfiguredServerParty(c.activeProvider.getLegacyRelationId(party),
+                    oldName);
             return true;
         }
 

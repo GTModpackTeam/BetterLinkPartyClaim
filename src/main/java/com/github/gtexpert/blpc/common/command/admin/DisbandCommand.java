@@ -1,7 +1,6 @@
 package com.github.gtexpert.blpc.common.command.admin;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -55,9 +54,7 @@ public class DisbandCommand extends AdminSubCommand {
     public @NotNull List<String> getTabCompletions(@NotNull MinecraftServer server,
                                                    @NotNull ICommandSender sender,
                                                    String @NotNull [] args, @Nullable BlockPos targetPos) {
-        if (args.length == 1) {
-            return getListOfStringsMatchingLastWord(args, BLPCCommandHelper.allPartyNames());
-        }
-        return Collections.emptyList();
+        return getListOfStringsMatchingLastWord(args,
+                BLPCCommandHelper.nextNameWords(args, BLPCCommandHelper.allPartyNames()));
     }
 }

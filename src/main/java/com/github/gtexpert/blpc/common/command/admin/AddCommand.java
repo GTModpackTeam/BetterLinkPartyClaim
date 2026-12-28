@@ -1,7 +1,6 @@
 package com.github.gtexpert.blpc.common.command.admin;
 
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 
 import net.minecraft.command.CommandException;
@@ -58,8 +57,7 @@ public class AddCommand extends AdminSubCommand {
     @Override
     public @NotNull List<String> getTabCompletions(@NotNull MinecraftServer server, @NotNull ICommandSender sender,
                                                    String @NotNull [] args, @Nullable BlockPos pos) {
-        if (args.length == 1) return getListOfStringsMatchingLastWord(args, BLPCCommandHelper.allPartyNames());
-        if (args.length == 2) return getListOfStringsMatchingLastWord(args, server.getOnlinePlayerNames());
-        return Collections.emptyList();
+        return getListOfStringsMatchingLastWord(args,
+                BLPCCommandHelper.partyThenPlayer(args, party -> Arrays.asList(server.getOnlinePlayerNames())));
     }
 }
