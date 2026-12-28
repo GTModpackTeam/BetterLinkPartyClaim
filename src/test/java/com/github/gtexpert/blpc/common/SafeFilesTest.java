@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Collections;
 import java.util.HashMap;
@@ -71,5 +73,68 @@ class SafeFilesTest {
         File[] aside = root.listFiles((d, name) -> name.startsWith("a.dat.corrupt-"));
         assertEquals(1, aside.length);
         assertArrayEquals(new byte[] { 1, 2, 3 }, Files.readAllBytes(aside[0].toPath()));
+    }
+
+    private static void put(File file, String text) throws IOException {
+        Files.createDirectories(file.getParentFile().toPath());
+        Files.write(file.toPath(), text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String text(File file) throws IOException {
+        return new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void moveDirCopiesEverythingAndKeepsTheOriginal() throws IOException {
+        File from = new File(root, "old");
+        File to = new File(root, "data/new");
+        put(new File(from, "config.dat"), "c");
+        put(new File(from, "backup/parties/a.dat"), "a");
+        assertTrue(new File(to, "parties").mkdirs());
+
+        SafeFiles.moveDir(from, to);
+        SafeFiles.moveDir(from, to);
+
+        assertEquals("c", text(new File(to, "config.dat")));
+        assertEquals("a", text(new File(to, "backup/parties/a.dat")));
+        assertFalse(from.exists());
+        assertEquals("c", text(new File(root, "old.migrated/config.dat")));
+    }
+
+    @Test
+    void moveDirRefusesToOverwriteDifferentData() throws IOException {
+        File from = new File(root, "old");
+        File to = new File(root, "new");
+        put(new File(from, "config.dat"), "old");
+        put(new File(to, "config.dat"), "new");
+
+        assertThrows(UncheckedIOException.class, () -> SafeFiles.moveDir(from, to));
+
+        assertEquals("old", text(new File(from, "config.dat")));
+        assertEquals("new", text(new File(to, "config.dat")));
+    }
+
+    @Test
+    void moveDirFinishesAnInterruptedMigration() throws IOException {
+        File from = new File(root, "old");
+        File to = new File(root, "new");
+        put(new File(from, "config.dat"), "same");
+        put(new File(to, "config.dat"), "same");
+
+        SafeFiles.moveDir(from, to);
+
+        assertFalse(from.exists());
+    }
+
+    @Test
+    void failedMoveDirKeepsTheOriginal() throws IOException {
+        File from = new File(root, "old");
+        put(new File(from, "config.dat"), "c");
+        // A regular file where the parent directory belongs makes the copy fail.
+        put(new File(root, "blocked"), "x");
+
+        assertThrows(UncheckedIOException.class, () -> SafeFiles.moveDir(from, new File(root, "blocked/new")));
+
+        assertEquals("c", text(new File(from, "config.dat")));
     }
 }

@@ -55,7 +55,7 @@ Disbanding does NOT touch the BQu party — manage BQu's party through BetterQue
 
 ## Persistence
 
-`config.dat` in `world/betterlink/pc/` stores `bquLinkedPlayers` set (+ legacy migrated flag). Party data itself lives in BQu when linked — `PartyManagerData` only stores BLPC-specific settings (trust, color, allies/enemies).
+`config.dat` in `world/data/blpc/` stores `bquLinkedPlayers` set (+ legacy migrated flag). Party data itself lives in BQu when linked — `PartyManagerData` only stores BLPC-specific settings (trust, color, allies/enemies).
 
 ## Addon Registration
 

@@ -22,10 +22,10 @@ import com.github.gtexpert.blpc.common.waypoint.WaypointManagerData;
 /**
  * File-based persistence handler for BLPC data.
  * <p>
- * Data is stored in {@code world/betterlink/pc/} following the FTB Lib pattern:
+ * Data is stored in {@code world/data/blpc/} following the FTB Lib pattern:
  *
  * <pre>
- * betterlink/pc/
+ * data/blpc/
  * ├── config.dat          — metadata (migration flag, BQu link flags)
  * ├── backup/
  * │   ├── parties/        — most recent backup of parties/
@@ -42,6 +42,7 @@ import com.github.gtexpert.blpc.common.waypoint.WaypointManagerData;
  * Loaded on {@code FMLServerStartingEvent}, saved on {@code FMLServerStoppingEvent}
  * and {@code WorldEvent.Save}. An unreadable file is kept as {@code *.corrupt-<time>} and restored from
  * {@code backup/}; see {@link SafeFiles}.
+ * Data from the former {@code world/betterlink/pc/} location is moved here on the first start.
  */
 public class BLPCSaveHandler {
 
@@ -67,7 +68,11 @@ public class BLPCSaveHandler {
 
     public void initWorldDir(MinecraftServer server) {
         File worldDir = server.getEntityWorld().getSaveHandler().getWorldDirectory();
-        dataDir = new File(worldDir, "betterlink/pc");
+        File target = new File(worldDir, "data/blpc");
+        // Stays null if the migration fails, so no later save writes empty data.
+        dataDir = null;
+        SafeFiles.moveDir(new File(worldDir, "betterlink/pc"), target);
+        dataDir = target;
         partiesDir = new File(dataDir, "parties");
         claimsDir = new File(dataDir, "claims");
         waypointsDir = new File(dataDir, "waypoints");
@@ -207,10 +212,16 @@ public class BLPCSaveHandler {
         PartyManagerData partyData = PartyManagerData.getInstance();
         ChunkManagerData chunkData = ChunkManagerData.getInstance();
         WaypointManagerData waypointData = WaypointManagerData.getInstance();
-        loadConfig(partyData);
-        loadParties(partyData);
-        loadClaims(chunkData);
-        loadWaypoints(waypointData);
+        try {
+            loadConfig(partyData);
+            loadParties(partyData);
+            loadClaims(chunkData);
+            loadWaypoints(waypointData);
+        } catch (RuntimeException e) {
+            // A partially loaded state must not be saved over the files.
+            dataDir = null;
+            throw e;
+        }
     }
 
     public synchronized void saveAll() {

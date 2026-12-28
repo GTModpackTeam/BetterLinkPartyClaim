@@ -8,8 +8,11 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -104,6 +107,78 @@ final class SafeFiles {
         } catch (IOException | RuntimeException e) {
             ModLog.IO.error("Failed to restore {} from backup", file.getName(), e);
             return null;
+        }
+    }
+
+    /**
+     * Moves the content of {@code from} to {@code to}. The copy is verified before it is published, and the
+     * original is kept as {@code <from>.migrated}. Does nothing if {@code from} holds no files.
+     *
+     * @throws UncheckedIOException if the move fails or both directories hold different data
+     */
+    static void moveDir(File from, File to) {
+        try {
+            if (!hasFiles(from.toPath())) return;
+            Path target = to.toPath();
+            if (!hasFiles(target)) {
+                Path staging = new File(to.getPath() + ".migrating").toPath();
+                deleteTree(staging);
+                copyTree(from.toPath(), staging);
+                if (!containsAll(staging, from.toPath())) throw new IOException("Copy differs from " + from);
+                deleteTree(target);
+                Files.move(staging, target);
+            } else if (!containsAll(target, from.toPath())) {
+                // Identical content means an earlier migration stopped before retiring the original.
+                throw new IOException("Both " + from + " and " + to + " hold data; move one of them away");
+            }
+            File retired = new File(from.getPath() + ".migrated");
+            if (retired.exists()) retired = new File(retired.getPath() + "-" + System.currentTimeMillis());
+            Files.move(from.toPath(), retired.toPath());
+            ModLog.MIGRATION.info("Moved data from {} to {}; the original is kept as {}", from, to, retired);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot migrate BLPC data: " + e.getMessage(), e);
+        }
+    }
+
+    private static boolean hasFiles(Path dir) throws IOException {
+        if (!Files.exists(dir)) return false;
+        try (var paths = Files.walk(dir)) {
+            return paths.anyMatch(Files::isRegularFile);
+        }
+    }
+
+    private static void copyTree(Path from, Path to) throws IOException {
+        try (var paths = Files.walk(from)) {
+            for (Path source : (Iterable<Path>) paths::iterator) {
+                Path copy = to.resolve(from.relativize(source));
+                if (Files.isDirectory(source)) {
+                    Files.createDirectories(copy);
+                } else {
+                    Files.copy(source, copy);
+                }
+            }
+        }
+    }
+
+    private static boolean containsAll(Path dir, Path expected) throws IOException {
+        try (var paths = Files.walk(expected)) {
+            for (Path source : (Iterable<Path>) paths.filter(Files::isRegularFile)::iterator) {
+                Path other = dir.resolve(expected.relativize(source));
+                if (!Files.isRegularFile(other) ||
+                        !Arrays.equals(Files.readAllBytes(source), Files.readAllBytes(other))) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static void deleteTree(Path dir) throws IOException {
+        if (!Files.exists(dir)) return;
+        try (var paths = Files.walk(dir)) {
+            for (Path path : (Iterable<Path>) paths.sorted(Comparator.reverseOrder())::iterator) {
+                Files.delete(path);
+            }
         }
     }
 

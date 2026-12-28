@@ -41,10 +41,10 @@ Settings panel cycles each through `NONE -> ALLY -> MEMBER`. Additional: FakePla
 
 ## Data Persistence
 
-File-based persistence (FTB Lib style) under `world/betterlink/pc/`:
+File-based persistence (FTB Lib style) under `world/data/blpc/`:
 
 ```
-world/betterlink/pc/
+world/data/blpc/
 ├── config.dat          # bquLinkedPlayers set
 ├── backup/
 │   ├── parties/

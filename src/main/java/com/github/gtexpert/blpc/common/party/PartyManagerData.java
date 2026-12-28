@@ -18,7 +18,7 @@ import com.github.gtexpert.blpc.common.network.message.PartyAction;
  * Server-side authoritative party storage.
  * <p>
  * Parties are persisted by {@link com.github.gtexpert.blpc.common.BLPCSaveHandler}
- * to {@code world/betterlink/pc/parties/&lt;id&gt;.dat}. The {@code bquLinkedPlayers}
+ * to {@code world/data/blpc/parties/&lt;id&gt;.dat}. The {@code bquLinkedPlayers}
  * set tracks which players have opted into BetterQuesting integration; lookup
  * via {@link #isBQuLinked(UUID)} drives provider selection in
  * {@link PartyAction.Handler}.
