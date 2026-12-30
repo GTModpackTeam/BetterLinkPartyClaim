@@ -33,7 +33,7 @@ final class SafeFiles {
      * @return {@code false} if nothing was replaced
      */
     static boolean save(File file, File backup, NBTTagCompound nbt) {
-        File tmp = new File(file.getPath() + ".tmp");
+        var tmp = new File(file.getPath() + ".tmp");
         try {
             write(tmp, nbt);
             if (file.exists()) copy(file, backup);
@@ -56,7 +56,7 @@ final class SafeFiles {
         List<File> tmpFiles = new ArrayList<>();
         try {
             for (Map.Entry<String, NBTTagCompound> entry : files.entrySet()) {
-                File tmp = new File(dir, entry.getKey() + ".dat.tmp");
+                var tmp = new File(dir, entry.getKey() + ".dat.tmp");
                 tmpFiles.add(tmp);
                 write(tmp, entry.getValue());
             }
@@ -78,36 +78,43 @@ final class SafeFiles {
     }
 
     /**
-     * Reads {@code file}. An unreadable one is renamed to {@code *.corrupt-<time>}, so no later save can overwrite
-     * it, and {@code backup} is restored in its place.
+     * Reads {@code file}. An unreadable one is kept as {@code *.corrupt-<time>} and replaced with {@code backup}.
+     * It stays in place until the replacement is published, so an interrupted recovery is retried on the next
+     * start. Without a readable backup it is moved away, so no later save can overwrite it.
      *
      * @param parser returns {@code null} to reject the content
      * @return {@code null} if neither copy is readable
-     * @throws UncheckedIOException if the unreadable file cannot be moved aside, to stop the server before a save
+     * @throws UncheckedIOException if the file cannot be preserved or restored, to stop the server before a save
      */
     @Nullable
     static <T> T load(File file, File backup, Function<NBTTagCompound, T> parser) {
         try {
             return read(file, parser);
         } catch (IOException | RuntimeException e) {
-            File aside = new File(file.getPath() + ".corrupt-" + System.currentTimeMillis());
-            ModLog.IO.error("Failed to load {}; keeping it as {}", file.getName(), aside.getName(), e);
+            ModLog.IO.error("Failed to load {}", file.getName(), e);
+        }
+        T value = null;
+        if (backup.exists()) {
             try {
-                Files.move(file.toPath(), aside.toPath());
-            } catch (IOException moveError) {
-                throw new UncheckedIOException("Cannot protect unreadable file " + file, moveError);
+                value = read(backup, parser);
+            } catch (IOException | RuntimeException e) {
+                ModLog.IO.error("Backup of {} is unreadable too", file.getName(), e);
             }
         }
-        if (!backup.exists()) return null;
+        var aside = new File(file.getPath() + ".corrupt-" + System.currentTimeMillis());
         try {
-            T value = read(backup, parser);
-            copy(backup, file);
-            ModLog.IO.warn("Restored {} from backup", file.getName());
-            return value;
-        } catch (IOException | RuntimeException e) {
-            ModLog.IO.error("Failed to restore {} from backup", file.getName(), e);
-            return null;
+            if (value == null) {
+                Files.move(file.toPath(), aside.toPath());
+            } else {
+                Files.copy(file.toPath(), aside.toPath());
+                copy(backup, file);
+                ModLog.IO.warn("Restored {} from backup", file.getName());
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot recover unreadable file " + file, e);
         }
+        ModLog.IO.warn("Kept the unreadable file as {}", aside.getName());
+        return value;
     }
 
     /**
@@ -131,7 +138,7 @@ final class SafeFiles {
                 // Identical content means an earlier migration stopped before retiring the original.
                 throw new IOException("Both " + from + " and " + to + " hold data; move one of them away");
             }
-            File retired = new File(from.getPath() + ".migrated");
+            var retired = new File(from.getPath() + ".migrated");
             if (retired.exists()) retired = new File(retired.getPath() + "-" + System.currentTimeMillis());
             Files.move(from.toPath(), retired.toPath());
             ModLog.MIGRATION.info("Moved data from {} to {}; the original is kept as {}", from, to, retired);
@@ -217,7 +224,7 @@ final class SafeFiles {
 
     private static void copy(File from, File to) throws IOException {
         Files.createDirectories(to.getParentFile().toPath());
-        File tmp = new File(to.getPath() + ".tmp");
+        var tmp = new File(to.getPath() + ".tmp");
         Files.copy(from.toPath(), tmp.toPath(), StandardCopyOption.REPLACE_EXISTING);
         replace(tmp, to);
     }

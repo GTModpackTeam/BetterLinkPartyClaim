@@ -61,7 +61,7 @@ world/data/blpc/
     └── ...
 ```
 
-`BLPCSaveHandler` writes through `SafeFiles`: new files are written and fsynced first, the previous ones copied to `backup/`, then replaced one by one; stale files are removed last. Unreadable files are renamed `*.corrupt-<time>` and restored from `backup/`. `loadAll` at `ServerStarting`, `saveAll` at `WorldSave` + `ServerStopping`.
+`BLPCSaveHandler` writes through `SafeFiles`: new files are written and fsynced first, the previous ones copied to `backup/`, then replaced one by one; stale files are removed last. Unreadable files are kept as `*.corrupt-<time>` and replaced from `backup/`; if that fails, startup stops with the original still in place. `loadAll` at `ServerStarting`, `saveAll` at `WorldSave` + `ServerStopping`.
 
 ## Server Party
 

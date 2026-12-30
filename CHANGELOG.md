@@ -30,7 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Data loss when saving or loading**
     - A failed save or backup no longer deletes the previous party, claim, or waypoint files, and the save is retried.
-    - An unreadable data file is kept as `*.corrupt-<time>` and restored from `world/data/blpc/backup/` instead of being deleted by the next save. `config.dat` is now backed up too.
+    - An unreadable data file is kept as `*.corrupt-<time>` and restored from `world/data/blpc/backup/` instead of being deleted by the next save. `config.dat` is now backed up too. The server does not start if the restore fails.
     - Data files are now actually flushed to disk before replacing the old ones.
 - **Server party membership**
     - Initial owner and moderator registration now updates the member lookup correctly. Auto-join no longer overwrites an existing party membership, and kicked members can rejoin when permitted.

@@ -68,7 +68,7 @@ public class BLPCSaveHandler {
 
     public void initWorldDir(MinecraftServer server) {
         File worldDir = server.getEntityWorld().getSaveHandler().getWorldDirectory();
-        File target = new File(worldDir, "data/blpc");
+        var target = new File(worldDir, "data/blpc");
         // Stays null if the migration fails, so no later save writes empty data.
         dataDir = null;
         SafeFiles.moveDir(new File(worldDir, "betterlink/pc"), target);
@@ -85,7 +85,7 @@ public class BLPCSaveHandler {
     // --- Config ---
 
     public void loadConfig(PartyManagerData data) {
-        File file = new File(dataDir, "config.dat");
+        var file = new File(dataDir, "config.dat");
         if (!file.exists()) return;
         SafeFiles.load(file, backup("config.dat"), nbt -> {
             data.readConfigNBT(nbt);

@@ -75,6 +75,26 @@ class SafeFilesTest {
         assertArrayEquals(new byte[] { 1, 2, 3 }, Files.readAllBytes(aside[0].toPath()));
     }
 
+    @Test
+    void failedRestoreKeepsBothCopiesForTheNextStart() throws IOException {
+        File file = new File(root, "a.dat");
+        File backup = new File(root, "backup/a.dat");
+        assertTrue(SafeFiles.save(file, backup, value("old")));
+        assertTrue(SafeFiles.save(file, backup, value("new")));
+        Files.write(file.toPath(), new byte[] { 1, 2, 3 });
+        // A non-empty directory where the temporary copy belongs makes the restore fail.
+        File blocker = new File(root, "a.dat.tmp/x");
+        put(blocker, "x");
+
+        assertThrows(UncheckedIOException.class, () -> load(file, backup));
+        assertArrayEquals(new byte[] { 1, 2, 3 }, Files.readAllBytes(file.toPath()));
+
+        Files.delete(blocker.toPath());
+        Files.delete(blocker.getParentFile().toPath());
+        assertEquals("old", load(file, backup));
+        assertTrue(backup.exists());
+    }
+
     private static void put(File file, String text) throws IOException {
         Files.createDirectories(file.getParentFile().toPath());
         Files.write(file.toPath(), text.getBytes(StandardCharsets.UTF_8));

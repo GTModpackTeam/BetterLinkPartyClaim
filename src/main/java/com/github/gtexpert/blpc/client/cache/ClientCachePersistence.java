@@ -153,8 +153,8 @@ public final class ClientCachePersistence {
     /** Moves the cache from its former location. A failure is only logged: the server re-syncs everything. */
     private static void migrateLegacyDir() {
         File gameDir = Minecraft.getMinecraft().gameDir;
-        File legacy = new File(gameDir, "blpc/cache");
-        File target = new File(gameDir, "cache/blpc");
+        var legacy = new File(gameDir, "blpc/cache");
+        var target = new File(gameDir, "cache/blpc");
         if (!legacy.isDirectory() || target.exists()) return;
         try {
             Files.createDirectories(target.getParentFile().toPath());
