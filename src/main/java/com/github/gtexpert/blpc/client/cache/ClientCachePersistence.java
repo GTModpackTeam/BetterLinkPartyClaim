@@ -96,6 +96,7 @@ public final class ClientCachePersistence {
         connectedKey = ClientCacheKey.current();
         if (connectedKey == null) return;
 
+        migrateLegacyDir();
         File dir = serverDir(connectedKey);
         loadClaims(new File(dir, CLAIMS_FILE));
         loadParties(new File(dir, PARTIES_FILE));
@@ -146,7 +147,23 @@ public final class ClientCachePersistence {
     }
 
     private static File serverDir(String key) {
-        return new File(Minecraft.getMinecraft().gameDir, "blpc/cache/" + key);
+        return new File(Minecraft.getMinecraft().gameDir, "cache/blpc/" + key);
+    }
+
+    /** Moves the cache from its former location. A failure is only logged: the server re-syncs everything. */
+    private static void migrateLegacyDir() {
+        File gameDir = Minecraft.getMinecraft().gameDir;
+        File legacy = new File(gameDir, "blpc/cache");
+        File target = new File(gameDir, "cache/blpc");
+        if (!legacy.isDirectory() || target.exists()) return;
+        try {
+            Files.createDirectories(target.getParentFile().toPath());
+            Files.move(legacy.toPath(), target.toPath());
+            // Only succeeds if nothing else is left in it.
+            legacy.getParentFile().delete();
+        } catch (IOException e) {
+            ModLog.MIGRATION.warn("Failed to move the client cache from {} to {}", legacy, target, e);
+        }
     }
 
     // --- Claims ---
