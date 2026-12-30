@@ -1,9 +1,17 @@
 package com.github.gtexpert.blpc.common;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+
+import javax.annotation.Nullable;
 
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
@@ -61,9 +69,7 @@ public class BLPCSaveHandler {
     }
 
     public synchronized void saveIfDirty() {
-        if (!dirty) return;
-        dirty = false;
-        if (!saveAllInternal()) dirty = true;
+        if (dirty) saveAll();
     }
 
     public void initWorldDir(MinecraftServer server) {
@@ -88,6 +94,7 @@ public class BLPCSaveHandler {
         var file = new File(dataDir, "config.dat");
         if (!file.exists()) return;
         SafeFiles.load(file, backup("config.dat"), nbt -> {
+            if (parseList(nbt, "bquLinked", BLPCSaveHandler::withUuid) == null) return null;
             data.readConfigNBT(nbt);
             return true;
         });
@@ -107,7 +114,8 @@ public class BLPCSaveHandler {
 
     public void loadParties(PartyManagerData data) {
         for (File file : SafeFiles.datFiles(partiesDir)) {
-            Party party = SafeFiles.load(file, backup("parties/" + file.getName()), Party::fromNBT);
+            Party party = SafeFiles.load(file, backup("parties/" + file.getName()),
+                    BLPCSaveHandler::parseParty);
             if (party != null) data.addParty(party);
         }
     }
@@ -124,12 +132,10 @@ public class BLPCSaveHandler {
 
     public void loadClaims(ChunkManagerData data) {
         for (File file : SafeFiles.datFiles(claimsDir)) {
-            NBTTagList list = SafeFiles.load(file, backup("claims/" + file.getName()),
-                    nbt -> nbt.getTagList("claims", Constants.NBT.TAG_COMPOUND));
-            if (list == null) continue;
-            for (int i = 0; i < list.tagCount(); i++) {
-                ClaimedChunkData claim = ClaimedChunkData.fromNBT(list.getCompoundTagAt(i));
-                if (claim == null) continue;
+            List<ClaimedChunkData> claims = SafeFiles.load(file, backup("claims/" + file.getName()),
+                    BLPCSaveHandler::parseClaims);
+            if (claims == null) continue;
+            for (ClaimedChunkData claim : claims) {
                 data.setClaim(claim.x, claim.z, claim.dim, claim.ownerUUID, claim.ownerName, claim.partyName,
                         claim.isForceLoaded);
             }
@@ -172,16 +178,19 @@ public class BLPCSaveHandler {
             } catch (IllegalArgumentException e) {
                 // Renamed so the next save does not delete it as stale.
                 ModLog.IO.error("Invalid party id in waypoint file name: {}", file.getName());
-                file.renameTo(new File(file.getPath() + ".invalid"));
+                var aside = new File(file.getPath() + ".invalid-" + System.currentTimeMillis());
+                try {
+                    Files.move(file.toPath(), aside.toPath());
+                } catch (IOException io) {
+                    throw new UncheckedIOException("Cannot move aside " + file, io);
+                }
                 continue;
             }
-            NBTTagList list = SafeFiles.load(file, backup("waypoints/" + file.getName()),
-                    nbt -> nbt.getTagList("waypoints", Constants.NBT.TAG_COMPOUND));
+            List<PartyWaypointData> list = SafeFiles.load(file, backup("waypoints/" + file.getName()),
+                    BLPCSaveHandler::parseWaypoints);
             if (list == null) continue;
             Map<String, PartyWaypointData> waypoints = new HashMap<>();
-            for (int i = 0; i < list.tagCount(); i++) {
-                PartyWaypointData waypoint = PartyWaypointData.fromNBT(list.getCompoundTagAt(i));
-                if (waypoint == null) continue;
+            for (PartyWaypointData waypoint : list) {
                 waypoints.put(waypoint.waypointId, waypoint);
             }
             data.loadParty(partyId, waypoints);
@@ -199,6 +208,49 @@ public class BLPCSaveHandler {
             files.put(entry.getKey().toString(), wrap("waypoints", list));
         }
         return SafeFiles.saveDir(waypointsDir, backup("waypoints"), files);
+    }
+
+    // --- Content validation: a rejected file is recovered from its backup ---
+
+    @Nullable
+    static Party parseParty(NBTTagCompound nbt) {
+        return parseList(nbt, "members", BLPCSaveHandler::withUuid) == null ? null : Party.fromNBT(nbt);
+    }
+
+    @Nullable
+    static List<ClaimedChunkData> parseClaims(NBTTagCompound nbt) {
+        return parseList(nbt, "claims",
+                tag -> tag.hasKey("x", Constants.NBT.TAG_INT) && tag.hasKey("z", Constants.NBT.TAG_INT) ?
+                        ClaimedChunkData.fromNBT(tag) : null);
+    }
+
+    @Nullable
+    static List<PartyWaypointData> parseWaypoints(NBTTagCompound nbt) {
+        return parseList(nbt, "waypoints",
+                tag -> tag.hasKey("id", Constants.NBT.TAG_STRING) ? PartyWaypointData.fromNBT(tag) : null);
+    }
+
+    @Nullable
+    private static NBTTagCompound withUuid(NBTTagCompound tag) {
+        return tag.hasUniqueId("uuid") ? tag : null;
+    }
+
+    /**
+     * {@code getTagList} returns an empty list for a missing or mistyped key, so both are checked here.
+     *
+     * @return {@code null} if {@code key} is not a list of compounds or {@code parser} rejects an entry
+     */
+    @Nullable
+    private static <T> List<T> parseList(NBTTagCompound nbt, String key, Function<NBTTagCompound, T> parser) {
+        if (!(nbt.getTag(key) instanceof NBTTagList list)) return null;
+        if (list.tagCount() > 0 && list.getTagType() != Constants.NBT.TAG_COMPOUND) return null;
+        List<T> result = new ArrayList<>();
+        for (int i = 0; i < list.tagCount(); i++) {
+            T value = parser.apply(list.getCompoundTagAt(i));
+            if (value == null) return null;
+            result.add(value);
+        }
+        return result;
     }
 
     // --- Full save/load ---
@@ -225,8 +277,14 @@ public class BLPCSaveHandler {
     }
 
     public synchronized void saveAll() {
+        // Cleared first so a markDirty() during the save is not lost.
         dirty = false;
-        if (!saveAllInternal()) dirty = true;
+        boolean saved = false;
+        try {
+            saved = saveAllInternal();
+        } finally {
+            if (!saved) dirty = true;
+        }
     }
 
     private boolean saveAllInternal() {

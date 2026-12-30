@@ -11,7 +11,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +20,8 @@ import javax.annotation.Nullable;
 
 import net.minecraft.nbt.CompressedStreamTools;
 import net.minecraft.nbt.NBTTagCompound;
+
+import org.apache.commons.io.FileUtils;
 
 /** NBT file I/O that never leaves a save without a readable copy of the previous data. */
 final class SafeFiles {
@@ -48,11 +49,13 @@ final class SafeFiles {
 
     /**
      * Makes the {@code .dat} files of {@code dir} match {@code files} (keyed by base name). Old files are only
-     * removed once every new one is in place.
+     * removed once every new one is in place. While a save is unfinished, {@code backupDir} is not refreshed,
+     * so it keeps the last complete set even across retries and restarts.
      *
      * @return {@code false} if the save is incomplete and has to be retried
      */
     static boolean saveDir(File dir, File backupDir, Map<String, NBTTagCompound> files) {
+        var unfinished = new File(dir, ".saving");
         List<File> tmpFiles = new ArrayList<>();
         try {
             for (Map.Entry<String, NBTTagCompound> entry : files.entrySet()) {
@@ -60,21 +63,24 @@ final class SafeFiles {
                 tmpFiles.add(tmp);
                 write(tmp, entry.getValue());
             }
-            backupDir(dir, backupDir);
+            if (!unfinished.exists()) {
+                backupDir(dir, backupDir);
+                Files.createFile(unfinished.toPath());
+            }
             for (String name : files.keySet()) {
                 replace(new File(dir, name + ".dat.tmp"), new File(dir, name + ".dat"));
             }
-        } catch (IOException e) {
+            for (File old : datFiles(dir)) {
+                String name = old.getName().substring(0, old.getName().length() - ".dat".length());
+                if (!files.containsKey(name)) Files.delete(old.toPath());
+            }
+            Files.delete(unfinished.toPath());
+            return true;
+        } catch (IOException | UncheckedIOException e) {
             ModLog.IO.error("Failed to save {}; will retry", dir.getName(), e);
             tmpFiles.forEach(File::delete);
             return false;
         }
-        boolean clean = true;
-        for (File old : datFiles(dir)) {
-            String name = old.getName().substring(0, old.getName().length() - ".dat".length());
-            if (!files.containsKey(name)) clean &= old.delete();
-        }
-        return clean;
     }
 
     /**
@@ -134,7 +140,7 @@ final class SafeFiles {
                 if (!containsAll(staging, from.toPath())) throw new IOException("Copy differs from " + from);
                 deleteTree(target);
                 Files.move(staging, target);
-            } else if (!containsAll(target, from.toPath())) {
+            } else if (!containsAll(target, from.toPath()) || !containsAll(from.toPath(), target)) {
                 // Identical content means an earlier migration stopped before retiring the original.
                 throw new IOException("Both " + from + " and " + to + " hold data; move one of them away");
             }
@@ -171,8 +177,7 @@ final class SafeFiles {
         try (var paths = Files.walk(expected)) {
             for (Path source : (Iterable<Path>) paths.filter(Files::isRegularFile)::iterator) {
                 Path other = dir.resolve(expected.relativize(source));
-                if (!Files.isRegularFile(other) ||
-                        !Arrays.equals(Files.readAllBytes(source), Files.readAllBytes(other))) {
+                if (!Files.isRegularFile(other) || !FileUtils.contentEquals(source.toFile(), other.toFile())) {
                     return false;
                 }
             }
@@ -189,9 +194,12 @@ final class SafeFiles {
         }
     }
 
+    /** @throws UncheckedIOException if the directory exists but cannot be listed, which must not read as empty */
     static File[] datFiles(File dir) {
         File[] files = dir.listFiles((d, name) -> name.endsWith(".dat"));
-        return files != null ? files : new File[0];
+        if (files != null) return files;
+        if (Files.notExists(dir.toPath())) return new File[0];
+        throw new UncheckedIOException(new IOException("Cannot list " + dir));
     }
 
     private static <T> T read(File file, Function<NBTTagCompound, T> parser) throws IOException {

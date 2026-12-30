@@ -7,11 +7,14 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -58,6 +61,75 @@ class SafeFilesTest {
 
         assertFalse(SafeFiles.saveDir(dir, blocked, Collections.singletonMap("b", value("b1"))));
         assertArrayEquals(new String[] { "a.dat" }, dir.list());
+    }
+
+    @Test
+    void retryAfterAPartialSaveKeepsTheLastCompleteBackup() throws IOException {
+        File dir = new File(root, "data");
+        File backup = new File(root, "backup");
+        assertTrue(dir.mkdir());
+        assertTrue(SafeFiles.saveDir(dir, backup, Collections.singletonMap("a", value("a1"))));
+        assertTrue(SafeFiles.saveDir(dir, backup, Collections.singletonMap("a", value("a2"))));
+        // A non-empty directory in place of b.dat makes its replacement fail, after a.dat was replaced.
+        put(new File(dir, "b.dat/x"), "x");
+        Map<String, NBTTagCompound> files = new LinkedHashMap<>();
+        files.put("a", value("a3"));
+        files.put("b", value("b3"));
+        File blocker = new File(dir, "b.dat/x");
+        // Stands for a save that stopped after its backup was taken.
+        Files.createFile(new File(dir, ".saving").toPath());
+
+        assertFalse(SafeFiles.saveDir(dir, backup, files));
+        assertEquals("a1", load(new File(backup, "a.dat"), new File(root, "none")));
+
+        Files.delete(blocker.toPath());
+        Files.delete(blocker.getParentFile().toPath());
+        assertTrue(SafeFiles.saveDir(dir, backup, files));
+        assertEquals("a1", load(new File(backup, "a.dat"), new File(root, "none")));
+        assertFalse(new File(dir, ".saving").exists());
+    }
+
+    @Test
+    void unlistableDirectoryIsNotReadAsEmpty() throws IOException {
+        File notADirectory = new File(root, "parties");
+        put(notADirectory, "x");
+
+        assertThrows(UncheckedIOException.class, () -> SafeFiles.datFiles(notADirectory));
+        assertEquals(0, SafeFiles.datFiles(new File(root, "missing")).length);
+    }
+
+    @Test
+    void invalidContentIsRestoredFromBackup() throws IOException {
+        File file = new File(root, "global.dat");
+        File backup = new File(root, "backup/global.dat");
+        var good = new NBTTagCompound();
+        good.setTag("claims", new NBTTagList());
+        var mistyped = new NBTTagCompound();
+        mistyped.setString("claims", "x");
+        var badRecord = new NBTTagCompound();
+        var list = new NBTTagList();
+        list.appendTag(new NBTTagCompound());
+        badRecord.setTag("claims", list);
+
+        for (NBTTagCompound bad : Arrays.asList(new NBTTagCompound(), mistyped, badRecord)) {
+            assertTrue(SafeFiles.save(file, backup, good));
+            assertTrue(SafeFiles.save(file, backup, bad));
+            assertNotNull(SafeFiles.load(file, backup, BLPCSaveHandler::parseClaims));
+        }
+        assertNull(BLPCSaveHandler.parseWaypoints(new NBTTagCompound()));
+        assertNull(BLPCSaveHandler.parseParty(new NBTTagCompound()));
+    }
+
+    @Test
+    void moveDirRejectsExtraFilesInTheTarget() throws IOException {
+        File from = new File(root, "old");
+        File to = new File(root, "new");
+        put(new File(from, "parties/a.dat"), "a");
+        put(new File(to, "parties/a.dat"), "a");
+        put(new File(to, "parties/b.dat"), "b");
+
+        assertThrows(UncheckedIOException.class, () -> SafeFiles.moveDir(from, to));
+        assertTrue(from.exists());
     }
 
     @Test
