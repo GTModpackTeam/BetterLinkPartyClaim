@@ -19,12 +19,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **New data location**
+    - World data moved from `world/betterlink/pc/` to `world/data/blpc/`. It is migrated automatically on the first start, and the original is kept as `world/betterlink/pc.migrated/`. The server does not start if the migration fails or both locations hold different data. To downgrade, move the data back first.
+    - The client cache moved from `blpc/cache/` to `cache/blpc/` in the game directory, next to `config/`, and is moved on the first connection.
 - **More informative party commands**
     - Party names containing spaces can be entered in commands, and ownership transfer completion includes offline members.
     - `/blpc list` includes linked BetterQuesting parties, and `/blpc here` shows the claim owner's current party name.
 
 ### Fixed
 
+- **Data loss when saving or loading**
+    - A failed save or backup no longer deletes the previous party, claim, or waypoint files, and the save is retried.
+    - An unreadable data file is kept as `*.corrupt-<time>` and restored from `world/data/blpc/backup/` instead of being deleted by the next save. `config.dat` is now backed up too. The server does not start if the restore fails.
+    - A file with a missing, mistyped or broken entry is treated as unreadable and restored from the backup, instead of being loaded as empty or partial.
+    - The server does not start if a data directory cannot be listed, and a partly failed save no longer overwrites the last complete backup.
+    - Data files are now actually flushed to disk before replacing the old ones.
 - **Server party membership**
     - Initial owner and moderator registration now updates the member lookup correctly. Auto-join no longer overwrites an existing party membership, and kicked members can rejoin when permitted.
     - Auto-join adds players to the linked BetterQuesting party when the Server party is linked, and disbanding the Server party clears the saved selection.

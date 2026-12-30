@@ -41,10 +41,10 @@ Settings panel cycles each through `NONE -> ALLY -> MEMBER`. Additional: FakePla
 
 ## Data Persistence
 
-File-based persistence (FTB Lib style) under `world/betterlink/pc/`:
+File-based persistence (FTB Lib style) under `world/data/blpc/`:
 
 ```
-world/betterlink/pc/
+world/data/blpc/
 ├── config.dat          # bquLinkedPlayers set
 ├── backup/
 │   ├── parties/
@@ -61,7 +61,7 @@ world/betterlink/pc/
     └── ...
 ```
 
-`BLPCSaveHandler` uses atomic write + backup-swap for crash safety. `loadAll` at `ServerStarting`, `saveAll` at `WorldSave` + `ServerStopping`.
+`BLPCSaveHandler` writes through `SafeFiles`: new files are written and fsynced first, the previous ones copied to `backup/`, then replaced one by one; stale files are removed last; a `.saving` marker keeps `backup/` from being refreshed until a save completes. Files failing the `parse*` content checks count as unreadable. Unreadable files are kept as `*.corrupt-<time>` and replaced from `backup/`; if that fails, startup stops with the original still in place. `loadAll` at `ServerStarting`, `saveAll` at `WorldSave` + `ServerStopping`.
 
 ## Server Party
 

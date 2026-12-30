@@ -19,7 +19,7 @@ import org.apache.logging.log4j.Logger;
 /**
  * Represents a party with members, roles, trust settings, and invitations.
  * <p>
- * Persisted to {@code world/betterlink/pc/parties/<id>.dat} by the save handler.
+ * Persisted to {@code world/data/blpc/parties/<id>.dat} by the save handler.
  * Invitations are persisted to NBT but reconstructed with no expiry on load.
  */
 public class Party {
