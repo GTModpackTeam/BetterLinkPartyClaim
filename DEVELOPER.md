@@ -9,6 +9,7 @@ shows current coverage:
 | Custom party backend           | `api.party`                     | Available |
 | Query party data                | `api.util` (`PartyQueryUtil`)   | Available |
 | Query claimed chunks            | `api.util` (`ClaimQueryUtil`)   | Available |
+| Check server permissions        | `api.util` (`PermissionUtil`)   | Available |
 | Party lifecycle events          | `api.event` (`PartyEvent`)      | Available |
 | Claim lifecycle events          | `api.event` (`ChunkModifiedEvent`) | Available |
 | Addons hub settings panel       | `api.integration` (`AddonRegistry`) | Available |
@@ -196,6 +197,18 @@ The shared registry that backs `AddonsPanel`. New integrations should use
 with existing built-in integrations (BQu, JourneyMap).
 
 ---
+
+## Permission API
+
+Use `PermissionUtil.hasAdminPermission(sender)` to share BLPC's `blpc.command.admin` node
+for `/blpc admin` and `/blpc server`. Forge defaults the node to OP; a compatible
+permission manager can grant it separately from Minecraft OP and BLPC party roles.
+Non-player senders are checked against vanilla level 3 for this node.
+
+To keep addon privileges separate, register your own node with Forge
+`PermissionAPI.registerNode(...)` in `init`, then call
+`PermissionUtil.hasPermission(sender, node, nonPlayerLevel)` on the logical server.
+For server players the Forge handler decides; the vanilla level is only for other senders.
 
 ## Claim Query API
 

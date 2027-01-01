@@ -10,7 +10,8 @@ import com.github.gtexpert.blpc.modules.ModuleManager;
  * Central entry point for BLPC — {@link #partyProvider()} and {@link #moduleManager()}.
  * <p>
  * Addon authors should use {@code api.util.PartyQueryUtil} for party data and
- * {@code api.util.ClaimQueryUtil} for claim checks, {@code @TModule} for conditional loading,
+ * {@code api.util.ClaimQueryUtil} for claim checks, {@code api.util.PermissionUtil} for server-side
+ * permissions, {@code @TModule} for conditional loading,
  * and {@code IntegrationPanelRegistry} for Addons hub panels.
  * Full API reference is in {@code DEVELOPER.md}.
  */
