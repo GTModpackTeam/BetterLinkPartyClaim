@@ -8,10 +8,13 @@ import net.minecraftforge.common.ForgeChunkManager;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.FMLCommonHandler;
 import net.minecraftforge.fml.common.Loader;
+import net.minecraftforge.fml.common.event.FMLInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
 import net.minecraftforge.fml.common.event.FMLServerStoppingEvent;
 import net.minecraftforge.fml.relauncher.Side;
+import net.minecraftforge.server.permission.DefaultPermissionLevel;
+import net.minecraftforge.server.permission.PermissionAPI;
 
 import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.NotNull;
@@ -25,6 +28,7 @@ import com.github.gtexpert.blpc.api.modules.TModule;
 import com.github.gtexpert.blpc.api.party.Party;
 import com.github.gtexpert.blpc.api.party.PartyProviderRegistry;
 import com.github.gtexpert.blpc.api.party.PartyRole;
+import com.github.gtexpert.blpc.api.util.PermissionUtil;
 import com.github.gtexpert.blpc.common.BLPCSaveHandler;
 import com.github.gtexpert.blpc.common.ModConfig;
 import com.github.gtexpert.blpc.common.ModLog;
@@ -73,6 +77,12 @@ public class CoreModule implements IModule {
         if (FMLCommonHandler.instance().getSide() == Side.CLIENT) {
             MinecraftForge.EVENT_BUS.register(new CoreEventHandler.ClientHandler());
         }
+    }
+
+    @Override
+    public void init(FMLInitializationEvent event) {
+        PermissionAPI.registerNode(PermissionUtil.COMMAND_ADMIN, DefaultPermissionLevel.OP,
+                "Allows server-wide party administration (/blpc admin and /blpc server)");
     }
 
     @Override

@@ -1,6 +1,7 @@
 package com.github.gtexpert.blpc.common.command;
 
 import net.minecraft.command.ICommandSender;
+import net.minecraft.server.MinecraftServer;
 import net.minecraftforge.server.command.CommandTreeBase;
 
 import org.jetbrains.annotations.NotNull;
@@ -37,5 +38,11 @@ public class BLPCCommand extends CommandTreeBase {
     @Override
     public int getRequiredPermissionLevel() {
         return 0;
+    }
+
+    @Override
+    public boolean checkPermission(@NotNull MinecraftServer server, @NotNull ICommandSender sender) {
+        // Vanilla can reject non-OP players even at level 0; Forge checks each subcommand separately.
+        return true;
     }
 }

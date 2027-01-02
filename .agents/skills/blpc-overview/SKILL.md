@@ -32,7 +32,6 @@ RetroFuturaGradle (RFG) + GTNH Buildscripts. **Do not edit `build.gradle`** (aut
 | BetterQuesting Unofficial | Party system backend | Optional |
 | JourneyMap API (`compileOnlyApi`) | v2 overlay/waypoint/options | Optional |
 
-MixinBooter v10.7. v11.5 causes dev-loading failures.
 
 ## Java 25 Syntax (Mandatory)
 

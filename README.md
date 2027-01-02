@@ -52,7 +52,7 @@ See [CurseForge](https://www.curseforge.com/minecraft/mc-mods/better-link-party-
 
 ### Chat Commands
 - `/blpc list`, `info`, `me`, `here`, `claims`, `invites`, `accept`, `decline`, `leave`
-- Admin: `/blpc admin move-owner`, `kick`, `disband`
+- Admin: `/blpc admin` and `/blpc server` require `blpc.command.admin` (OP by default)
 
 ## Requirements
 

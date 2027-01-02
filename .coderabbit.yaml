@@ -92,8 +92,7 @@ reviews:
           `entry.hasPanel()` branching.
 
         MixinBooter:
-        - Pinned to v10.7. v11.5 causes mod-loading failures in dev environments — flag
-          any dependency bump there.
+        - For version changes in `buildscript.properties`, check build and dev-loading compatibility.
         - `BLPCMixinLoader` loads configs for `betterquesting` and `modularui` only —
           flag any new entry (e.g. a JourneyMap mixin config) as suspicious given the
           JourneyMap rule above.
