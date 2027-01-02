@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * * *
 
+## [0.22.2]
+
+### Added
+
+- `PermissionUtil` lets addons check the BLPC admin permission or their own registered Forge permission nodes.
+
+### Changed
+
+- `/blpc admin` and `/blpc server` use the `blpc.command.admin` Forge permission node, granted to operators by default.
+- Updated MixinBooter from 12.7 to 12.8.
+
+### Fixed
+
+- Non-operator players can run regular `/blpc` subcommands without being denied at the root command.
+
+* * *
+
 ## [0.21.0]
 
 ### Added

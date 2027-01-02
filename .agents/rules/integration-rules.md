@@ -27,4 +27,4 @@ Third-party integrations MUST use `AddonRegistry`:
 
 ## MixinBooter
 
-- Pinned to v10.7. `BLPCMixinLoader` loads `betterquesting` + `modularui` only — no JourneyMap entry.
+- `buildscript.properties` pins the MixinBooter version. `BLPCMixinLoader` loads `betterquesting` + `modularui` only — no JourneyMap entry.

@@ -82,7 +82,7 @@ Dense cluster crossings within same party → no notification.
 
 ## Mixins
 
-MixinBooter v10.7. `BLPCMixinLoader` loads only `betterquesting` + `modularui` configs. No JourneyMap mixin.
+`BLPCMixinLoader` loads only `betterquesting` + `modularui` configs. No JourneyMap mixin.
 
 - `NetPartyActionMixin` — auto-unlink on BQu party delete.
 - `OverlayStackMixin` — ModularUI overlay compatibility.
